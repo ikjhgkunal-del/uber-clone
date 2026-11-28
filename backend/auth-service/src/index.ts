@@ -1,3 +1,4 @@
+import { instrumentApp } from "@uber-clone/shared/metrics";
 import Fastify, { type FastifyError } from "fastify";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
@@ -35,6 +36,12 @@ export async function buildApp() {
             },
           },
     bodyLimit: 16384,
+  });
+  instrumentApp(app, "auth-service", {
+    pool,
+    readiness: async () => {
+      await pool.query("SELECT 1 FROM auth.sessions LIMIT 1");
+    },
   });
   const origins = (process.env.CORS_ORIGIN ?? "http://localhost:5173").split(
     ",",

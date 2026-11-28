@@ -1,8 +1,9 @@
+import { instrumentApp } from "@uber-clone/shared/metrics";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import websocket from "@fastify/websocket";
 import Fastify from "fastify";
-import { socketRoutes } from "./socket.js";
+import { socketRoutes, socketConnectionCount } from "./socket.js";
 const app = Fastify({
   trustProxy: (_address, hop) => hop === 0,
   logger: {
@@ -13,6 +14,20 @@ const app = Fastify({
   },
   bodyLimit: 16384,
 });
+const metrics = instrumentApp(app, "realtime-service", {
+  readiness: async () => {
+    const r = await fetch(
+      (process.env.RIDE_SERVICE_URL ?? "http://ride-service:3004") + "/ready",
+      { signal: AbortSignal.timeout(3000) },
+    );
+    if (!r.ok) throw new Error("Ride unavailable");
+  },
+});
+metrics.gauge(
+  "uber_websocket_connections",
+  "Current WebSocket connections including authentication in progress",
+  socketConnectionCount,
+);
 await app.register(helmet);
 await app.register(cors, { origin: false });
 await app.register(websocket, {

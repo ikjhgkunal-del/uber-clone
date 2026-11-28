@@ -1,3 +1,4 @@
+import { queueSamples } from "@uber-clone/shared/metrics";
 import { notificationSourceRoutes } from "./notification.routes.js";
 import { startPaymentDelivery } from "./payment.client.js";
 import { loadTariff } from "./fare.service.js";
@@ -9,14 +10,25 @@ import { rideRoutes } from "./ride.routes.js";
 import { startWorker } from "./matching.service.js";
 export async function buildApp() {
   loadTariff();
-  const app = await createServiceApp("ride-service", pool, async () => {
-    await pool.query("SELECT 1 FROM rides.rides LIMIT 1");
-    if (
-      !process.env.INTERNAL_SERVICE_TOKEN ||
-      process.env.INTERNAL_SERVICE_TOKEN.length < 32
-    )
-      throw new Error("Internal service token required");
-  });
+  const app = await createServiceApp(
+    "ride-service",
+    pool,
+    async () => {
+      await pool.query("SELECT 1 FROM rides.rides LIMIT 1");
+      if (
+        !process.env.INTERNAL_SERVICE_TOKEN ||
+        process.env.INTERNAL_SERVICE_TOKEN.length < 32
+      )
+        throw new Error("Internal service token required");
+    },
+    () =>
+      queueSamples(pool, {
+        ride_payment:
+          "SELECT count(*) AS pending, coalesce(extract(epoch FROM now()-min(created_at)),0) AS oldest_seconds FROM rides.events WHERE type='ride.completed' AND payment_delivered_at IS NULL",
+        ride_notifications:
+          "SELECT count(*) AS pending, coalesce(extract(epoch FROM now()-min(created_at)),0) AS oldest_seconds FROM rides.events WHERE notification_delivered_at IS NULL",
+      }),
+  );
   await app.register(billingRoutes);
   await app.register(rideRoutes);
   await app.register(notificationSourceRoutes);

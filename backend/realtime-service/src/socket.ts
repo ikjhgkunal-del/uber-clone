@@ -6,6 +6,7 @@ const origins = () =>
   ).split(",");
 const sockets = new Set<WebSocket>();
 const connections = new Map<string, number>();
+export const socketConnectionCount = () => sockets.size;
 export async function socketRoutes(app: FastifyInstance) {
   app.addHook("preClose", async () => {
     for (const socket of sockets) socket.close(1001, "Server restarting");

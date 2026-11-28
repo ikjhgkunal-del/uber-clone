@@ -1,3 +1,4 @@
+import { instrumentApp } from "./metrics.js";
 import Fastify, {
   type FastifyError,
   type FastifyRequest,
@@ -25,6 +26,7 @@ export async function createServiceApp(
   name: string,
   pool: Pool,
   readiness: () => Promise<unknown>,
+  queues?: () => Promise<import("./metrics.js").OperationalSample[]>,
 ) {
   const app = Fastify({
     trustProxy: (_address, hop) => hop === 0,
@@ -40,6 +42,7 @@ export async function createServiceApp(
             redact: ["req.headers.authorization", "req.headers.cookie"],
           },
   });
+  instrumentApp(app, name, { pool, readiness, queues });
   const origins = (
     process.env.CORS_ORIGIN ?? "http://localhost:8080,http://localhost:5173"
   ).split(",");

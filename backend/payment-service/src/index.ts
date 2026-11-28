@@ -1,3 +1,4 @@
+import { queueSamples } from "@uber-clone/shared/metrics";
 import { notificationSourceRoutes } from "./notification.routes.js";
 import { createServiceApp } from "@uber-clone/shared/http";
 import { runMigrations } from "@uber-clone/shared/migrate";
@@ -5,14 +6,23 @@ import { pool } from "./payment.model.js";
 import { paymentRoutes, paymentInternalRoutes } from "./payment.routes.js";
 import { startConsumer } from "./payment.events.js";
 export async function buildApp() {
-  const app = await createServiceApp("payment-service", pool, async () => {
-    await pool.query("SELECT 1 FROM payments.payments LIMIT 1");
-    if (
-      !process.env.INTERNAL_SERVICE_TOKEN ||
-      process.env.INTERNAL_SERVICE_TOKEN.length < 32
-    )
-      throw new Error("Internal token required");
-  });
+  const app = await createServiceApp(
+    "payment-service",
+    pool,
+    async () => {
+      await pool.query("SELECT 1 FROM payments.payments LIMIT 1");
+      if (
+        !process.env.INTERNAL_SERVICE_TOKEN ||
+        process.env.INTERNAL_SERVICE_TOKEN.length < 32
+      )
+        throw new Error("Internal token required");
+    },
+    () =>
+      queueSamples(pool, {
+        payment_notifications:
+          "SELECT count(*) AS pending, coalesce(extract(epoch FROM now()-min(created_at)),0) AS oldest_seconds FROM payments.attempts WHERE notification_delivered_at IS NULL",
+      }),
+  );
   await app.register(paymentInternalRoutes);
   await app.register(paymentRoutes);
   await app.register(notificationSourceRoutes);

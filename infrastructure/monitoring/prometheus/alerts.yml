@@ -1,0 +1,52 @@
+groups:
+  - name: uber-platform
+    rules:
+      - alert: BackendUnavailable
+        expr: up{job=~".*-service"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.job }} cannot be scraped"
+          description: "Check the service container, monitoring token mount and /ready endpoint. A failed scrape can mean a metrics problem rather than a business outage."
+      - alert: DependencyUnavailable
+        expr: uber_dependency_ready == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }} dependency check failed"
+          description: "Check the owning service's database, Redis or downstream health."
+      - alert: HighServerErrorRate
+        expr: (sum by(service)(rate(uber_http_requests_total{status_code=~"5.."}[5m])) / clamp_min(sum by(service)(rate(uber_http_requests_total[5m])),0.001) > 0.05) and on(service) (sum by(service)(rate(uber_http_requests_total[5m])) > 0.1)
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} has more than 5% server errors"
+          description: "Requires traffic above 0.1 requests/second. Inspect service logs without exposing request bodies or tokens."
+      - alert: SlowBackendRequests
+        expr: (histogram_quantile(0.95,sum by(service,le)(rate(uber_http_request_duration_seconds_bucket[5m]))) > 1) and on(service) (sum by(service)(rate(uber_http_requests_total[5m])) > 0.1)
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} p95 latency exceeds one second"
+          description: "Inspect database pool pressure and downstream dependencies."
+      - alert: DeliveryBacklog
+        expr: (uber_delivery_oldest_seconds > 120) and on(service,queue) (uber_delivery_pending > 0)
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} has delayed {{ $labels.queue }} work"
+          description: "Check the receiving service and worker. Durable events remain pending for retry."
+      - alert: EmailDeliveryFailed
+        expr: uber_delivery_failed{queue="notification_email"} > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Notification email retries exhausted"
+          description: "Inspect email_jobs and SMTP configuration. In-app notifications are independent."
+      - alert: QueueMetricsUnavailable
+        expr: uber_queue_collection_ready == 0
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} queue metrics cannot be collected"
+          description: "Check migrations and database connectivity; missing queue data must not be interpreted as an empty queue."

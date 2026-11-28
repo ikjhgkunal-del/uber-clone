@@ -1,364 +1,447 @@
 # Uber Clone
 
-A simulated ride-hailing application with seven backend services, a React frontend, PostgreSQL, Redis, Kafka and an Nginx API gateway.
+A ride-hailing simulator built with React, TypeScript and seven backend services.
 
-## Project conventions
+This is my college project, with most of the focus on microservices, communication between services and deployment. I chose an Uber-style application because a single ride involves several connected flows: signing in, finding a driver, tracking the trip and collecting a payment. The project simulates those flows without requiring anyone to travel or make a real payment.
 
-Follow Uber's public web UI as the visual reference throughout the project: black navigation, white surfaces, gray inputs, restrained typography and responsive layouts. Keep the independent simulator identity visible. Implement actual flows rather than decorative controls. Customer is the backend role; passenger is its frontend label. Driver is the other supported role.
+The frontend follows Uber's public web design, with separate passenger and driver workspaces. This is an independent student project and is not affiliated with Uber.
 
-Work in small increments. The project owner reviews, commits and pushes changes; do not run Git commits or pushes unless requested.
+## Contents
 
-Every page must adapt to mobile, tablet and desktop viewports. Build fluid layouts with CSS breakpoints based on available space, support portrait and landscape orientations, and prevent unintended horizontal scrolling. Navigation, forms, maps and dialogs must remain usable with touch and keyboard input. Use readable text, accessible labels and adequately sized touch targets. Check each new feature at mobile and desktop sizes before calling it complete. Keep backend APIs independent of the web layout so a future mobile app can reuse them; the current deliverable is a responsive website.
+- [What works](#what-works)
+- [Tech stack](#tech-stack)
+- [Architecture](#architecture)
+- [Requirements](#requirements)
+- [Local setup](#local-setup)
+- [Running and stopping the project](#running-and-stopping-the-project)
+- [Trying a complete ride](#trying-a-complete-ride)
+- [Service details](#service-details)
+- [API reference](#api-reference)
+- [Optional integrations](#optional-integrations)
+- [Monitoring](#monitoring)
+- [Checks and tests](#checks-and-tests)
+- [Current limitations](#current-limitations)
 
-## Start locally
+## What works
 
-Requirements: Node.js 22+, npm, Git, Docker Desktop with Linux containers.
+- Email/password authentication, Google sign-in, verification and password recovery.
+- Role-based access for passengers and drivers, including ownership checks on protected data.
+- Passenger profiles, saved places and ride preferences.
+- Driver profiles, vehicle management, online availability and simulated locations.
+- Fare estimates, driver matching, ride acceptance, cancellation and trip history.
+- Live ride updates over WebSockets, with HTTP polling as a fallback.
+- Simulated card/UPI payments, failed-payment retries and receipts.
+- Notifications for ride and payment events, with unread counts and optional email delivery.
+- Docker Compose, Nginx routing, database migrations and optional Prometheus/Grafana monitoring.
 
-1. Copy `.env.example` to `.env` if it does not exist. Preserve an existing `.env`.
-2. Set a unique `INTERNAL_SERVICE_TOKEN` (random, at least 32 characters), a unique `POSTGRES_PASSWORD`, matching `DATABASE_URL` (`postgres://uber:<URL-encoded-password>@postgres:5432/uber_clone`) and a random `JWT_SECRET` of at least 32 characters. Keep these only in the ignored root `.env`.
-3. Run `npm ci` at the root and `npm ci` inside `frontend` for local development.
-4. Run `docker compose up -d --build` at the root.
-5. Open http://localhost:8080. Local verification and recovery emails appear at http://localhost:8025 (Mailpit); they are not sent to real email addresses.
+The website supports mobile, tablet and desktop layouts. `customer` is the backend role name; the frontend calls the same role `passenger`.
 
-Auth migrations are versioned and applied automatically at auth startup using a PostgreSQL advisory lock. Existing local data is preserved. The Kafka initializer gives the broker ownership of its named volume, then exits. Kafka itself runs as its unprivileged application user.
+## Tech stack
 
-For frontend hot reload, run `npm run dev` inside `frontend` and open http://localhost:5173. `/api` is proxied to Nginx. The default email and OAuth return URL is port 8080; change `APP_URL` and `GOOGLE_REDIRECT_URI` consistently if using port 5173 exclusively.
+| Area | Tools |
+| --- | --- |
+| Frontend | React, Vite, React Router, Lucide React, Radix Dialog |
+| Maps | React Leaflet, Leaflet, OpenStreetMap tiles |
+| Backend | Node.js, TypeScript, Fastify |
+| Database | PostgreSQL |
+| Availability and location cache | Redis |
+| Optional event transport | Kafka |
+| Local email testing | Mailpit |
+| Infrastructure | Docker Compose, Nginx |
+| Monitoring | Prometheus, Grafana, `@prometheus-io/client` |
 
-## Authentication
+## Architecture
 
-Implemented features:
+| Service | Internal port | Responsibility | Data ownership |
+| --- | --- | --- | --- |
+| Authentication | 3001 | Accounts, roles, sessions and recovery | `auth` schema |
+| User | 3002 | Passenger profiles, saved places and preferences | `users` schema |
+| Driver | 3003 | Drivers, vehicles, availability and simulated movement | `drivers` schema and Redis |
+| Ride | 3004 | Quotes, matching and the ride lifecycle | `rides` schema |
+| Payment | 3005 | Simulated collections, retries and receipts | `payments` schema |
+| Realtime | 3006 | Authorized WebSocket updates | No separate database |
+| Notification | 3007 | Inbox, read state and email delivery jobs | `notifications` schema |
 
-- Passenger and driver registration with name, normalized unique email and validated passwords.
-- Salted scrypt password hashes and timing-safe password verification.
-- Staged email/password login, remember-me sessions, password visibility, loading and error states.
-- Fifteen-minute access JWTs held only in browser memory.
-- Database-backed rotating refresh tokens stored as hashes; an HttpOnly, SameSite cookie retains the browser session.
-- Server-side logout revokes the session immediately for this service.
-- Email verification and resend; verification status appears on the account page.
-- Password recovery via expiring single-use email links. Reset/change password revokes every session for that account.
-- Role-protected routes and account views. Auth checks the active database session and account role on protected requests.
-- Optional Google OAuth code flow with PKCE, state/nonce checks, server-side ID-token verification and provider-subject identity records.
-- Request validation, size limits, rate limits, custom-header/origin CSRF protection, no-store responses and sensitive log redaction.
+The local database is named `uber_clone`. Each database-owning service has its own schema. Business code calls other services through HTTP instead of reading their tables directly. Foreign keys stay within a service's schema.
 
-New accounts may access the account/security screen before verifying their email. Email verification must be required on future booking/driver business endpoints. Passenger profiles now live in the User Service; Driver Service owns simulated driver onboarding and availability.
+Nginx exposes the application at port 8080. It routes `/api/...` requests to the relevant backend and upgrades `/ws` connections. Backend ports stay inside the Docker network. PostgreSQL and Redis also have localhost-only ports for development tools and tests.
 
-Google credentials are intentionally empty. A password account with the same email is not silently linked to a Google identity: use the password sign-in for that existing account. Account linking, phone OTP, Apple sign-in, MFA and real driver identity/document verification are not implemented.
+Ride events and payment attempts provide durable delivery records. HTTP delivery works without Kafka; Kafka can also carry ride completion events to Payment Service. Consumers handle duplicate delivery through event IDs and database constraints.
 
-## Google sign-in setup
+```text
+backend/
+  auth-service/
+  user-service/
+  driver-service/
+  ride-service/
+  payment-service/
+  realtime-service/
+  notification-service/
+  shared/
+frontend/
+database/migrations/
+infrastructure/
+  nginx/
+  monitoring/
+scripts/
+tests/
+docker-compose.yml
+docker-compose.monitoring.yml
+```
 
-1. Open https://console.cloud.google.com/ and select or create a project for this simulator.
-2. Open **Google Auth Platform** (or **APIs & Services → OAuth consent screen**). Configure Branding with your app name and support contact. Use a simulator/project name rather than representing it as the official Uber service.
-3. Configure Audience as External when appropriate. While testing, add the Google accounts that will test your app under Test users.
-4. In Clients, create an OAuth client with application type **Web application**.
-5. Set Authorized JavaScript origins to `http://localhost:8080` (optionally also `http://localhost:5173` for Vite development).
-6. Add the exact Authorized redirect URI: `http://localhost:8080/api/auth/google/callback`.
-7. Add the generated client ID and client secret to the ignored root `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Set `GOOGLE_REDIRECT_URI` to the exact URI above. Never put the secret in a `VITE_` variable or commit it.
-8. Run `docker compose up -d --force-recreate auth-service`. Reload the login page; Continue with Google becomes enabled.
-9. Test using an allowed Google test account. The first Google registration uses the role selected on the registration page (login defaults to passenger). Returning accounts keep their existing role.
+## Requirements
 
-Reference: https://developers.google.com/identity/protocols/oauth2/web-server
+Install these before starting:
 
-## API routes
+- Node.js 22 or newer, with npm.
+- Git.
+- Docker Desktop configured to run Linux containers.
+- A browser and an internet connection for the first image download and build.
 
-All listed paths have `/api/auth` as the gateway prefix. Mutating requests require `X-Requested-With: uber-clone`; requests with an Origin must match `CORS_ORIGIN`.
+VS Code or another editor is useful for development. Postman and pgAdmin are optional; the application does not depend on them.
 
-| Method | Path | Purpose |
+Docker Desktop must be running before you use the Docker commands below. Commands are shown for PowerShell on Windows. The repository can be placed anywhere; use your own checkout path.
+
+## Local setup
+
+### 1. Clone and install
+
+```powershell
+git clone https://github.com/ikjhgkunal-del/uber-clone.git
+cd uber-clone
+npm ci
+npm --prefix frontend ci
+```
+
+The npm installs are needed for local builds, checks and frontend development. Docker also installs its dependencies inside the images.
+
+### 2. Configure the environment
+
+For a new checkout:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Keep an existing `.env`; do not overwrite working credentials when restarting the project.
+
+Fill in these values:
+
+| Variable | Required value |
+| --- | --- |
+| `POSTGRES_PASSWORD` | A unique local database password |
+| `DATABASE_URL` | `postgres://uber:<URL-encoded-password>@postgres:5432/uber_clone` when using the default database user |
+| `JWT_SECRET` | A random value of at least 32 characters |
+| `INTERNAL_SERVICE_TOKEN` | A different random value of at least 32 characters |
+
+`POSTGRES_USER` defaults to `uber`. Match the username/password in `DATABASE_URL` to the PostgreSQL settings. URL-encode special characters in the password when adding it to the connection URL.
+
+You can generate a secret with this command. Run it separately for each secret and save the values only in `.env`:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+`.env` is ignored by Git. `.env.example` contains variable names and development defaults, with credential values left blank. Never put backend credentials in a `VITE_` variable, since those values can become part of the browser bundle.
+
+### 3. Build and start
+
+```powershell
+docker compose up -d --build
+```
+
+The default stack runs eleven containers, including the frontend, six backend services, PostgreSQL, Redis, Nginx and Mailpit. Payment Service and Kafka are optional to keep local resource use lower.
+
+To include payments without Kafka, run this after the default stack has started:
+
+```powershell
+docker compose up -d --no-deps --build payment-service
+```
+
+Open [http://localhost:8080](http://localhost:8080). There is no separate frontend/backend start command when using Docker. Database migrations run automatically at service startup.
+
+| Local URL | Purpose |
+| --- | --- |
+| [localhost:8080](http://localhost:8080) | Application and API gateway |
+| [localhost:8025](http://localhost:8025) | Mailpit inbox |
+| [localhost:3008](http://localhost:3008) | Grafana, when monitoring is started |
+| [localhost:9090](http://localhost:9090) | Prometheus, when monitoring is started |
+
+## Running and stopping the project
+
+After the first setup, open Docker Desktop, enter the repository directory and run:
+
+```powershell
+docker compose up -d
+docker compose up -d --no-deps payment-service
+```
+
+If you removed the images or changed the code, add `--build` to rebuild the application. Docker downloads missing infrastructure images automatically. Removing images does not remove database data if the named volumes are preserved.
+
+Useful commands:
+
+```powershell
+# Container status
+docker compose ps
+
+# Follow logs; Ctrl+C exits the log view without stopping the app
+docker compose logs -f
+
+# Logs for one service
+docker compose logs -f ride-service
+
+# Rebuild only a changed service
+docker compose up -d --no-deps --build ride-service
+
+# Stop the base and optional full-profile services; keep database volumes
+docker compose --profile full stop
+```
+
+Monitoring is separate. If you started it, also run `npm run monitoring:stop`. Starting the default stack does not stop optional containers that were already running.
+
+Mailpit is useful when testing email locally. With the default SMTP settings, verification and recovery messages appear in its inbox instead of going to real email addresses. If Auth is configured to use Gmail or another provider, its emails go through that provider. You can stop Mailpit with `docker compose stop mailpit` when neither Auth nor notifications needs it. The next normal Compose startup includes it again.
+
+For frontend hot reload:
+
+```powershell
+npm --prefix frontend run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). Vite proxies `/api` and `/ws` to Nginx. OAuth and email links use port 8080 by default; keep `APP_URL` and `GOOGLE_REDIRECT_URI` consistent if changing the browser origin.
+
+## Trying a complete ride
+
+1. Start the default stack and Payment Service.
+2. Register a driver and verify the email. Complete the driver details, add a vehicle and go online at a demo location.
+3. In a separate browser profile, register and verify a passenger. Separate profiles avoid sharing the refresh cookie between accounts.
+4. Request a ride with a pickup near the online driver. Use map pins or coordinates; typing an address does not geocode it.
+5. Accept the offer as the driver. Use **Move demo car**, then mark arrival, start the trip, move toward the destination and complete it.
+6. Check ride history, the simulated payment, the passenger receipt and notifications in both accounts.
+
+Selecting a declined payment outcome in Wallet & payments lets you test a failed collection. Change the outcome to success and retry the failed payment to complete that flow.
+
+The gateway binds to localhost, so this setup is intended for browser profiles on the development computer. Testing from another physical device requires a separate network, origin and cookie configuration.
+
+## Service details
+
+### Authentication
+
+Both roles use the same authentication system. Passwords are salted and hashed with scrypt. Access JWTs expire after fifteen minutes and stay in browser memory. Refresh tokens rotate, are stored as hashes in PostgreSQL, and use an HttpOnly, SameSite cookie.
+
+Logout revokes the stored session. Other services verify sessions through Auth and reject revoked sessions on their next check. Password reset/change revokes the account's existing sessions. Verification and recovery links expire and can be used once.
+
+Google sign-in uses the authorization code flow with PKCE, state/nonce checks and server-side identity verification. A password account is not silently linked to a Google account with the same email. Phone OTP, Apple sign-in and MFA are not implemented.
+
+### Passenger and driver accounts
+
+Passengers have a profile, up to twenty saved places, and preferences shown to the assigned driver. Only one Home and one Work location can be saved. Profile/preference versions reject stale updates.
+
+Drivers can manage up to three vehicles and select one active vehicle. Going online requires verified email, an international-format phone number, a simulated license with a valid expiry date and an active vehicle. These are simulator checks, not document or identity verification. Phone numbers are unverified.
+
+Redis holds short-lived availability and simulated location records. The online lease lasts ninety seconds and the driver workspace renews it every twenty seconds. An expired lease requires going online again. Closing a tab may leave the last record until expiry; another open tab can continue heartbeats. Assigned drivers cannot edit vehicles or go offline until their trip is released.
+
+### Rides and matching
+
+Quotes support one to four passengers and points 0.2-100 km apart by straight-line distance. Quotes expire after five minutes. Booking uses a UUID `Idempotency-Key`; retrying the same request returns the same ride, while reusing the key for a different quote is rejected. Database constraints allow only one active ride per passenger and driver.
+
+Matching looks for eligible online drivers within 10 km. Offers last twenty seconds and the search lasts up to ninety seconds. Declined/expired candidates are not offered the same ride again. The current implementation scans at most 1,000 Redis availability keys and returns up to twenty candidates.
+
+The normal lifecycle is:
+
+```text
+searching -> accepted -> arrived -> in_progress -> completed
+```
+
+Either participant can cancel an active ride. Only the assigned, verified driver can advance it. Arrival and completion require the simulated car to be within 300 m of the relevant stop. Moving the car does not automatically advance trip status. Reloading resumes an existing trip.
+
+Driver reservations happen through Driver Service. Failed acceptance is compensated when possible; completion/cancellation records a pending release for retry. Reconciliation releases orphaned reservations older than sixty seconds while preserving active trips. Lifecycle changes and their events are written in the same database transaction.
+
+### Fare estimates
+
+The model is `upfront-demo-v2`: Uber-style upfront pricing with deterministic local surge. Uber's public descriptions informed the approach; the coefficients are project assumptions, not official Uber rates or its private algorithm.
+
+| Component | Demo value |
+| --- | --- |
+| Base fare | INR 50 |
+| Distance | INR 12/km |
+| Time | INR 2/minute |
+| Minimum fare before fees | INR 80 |
+| Booking fee | INR 10 |
+| Tolls, surcharge and tax | Zero by default |
+
+Route distance is Haversine distance multiplied by 1.3. Duration uses an assumed 24 km/h, the configured traffic factor and a minimum of three minutes. There is no road-routing or live traffic provider.
+
+Demand counts searching rides within 10 km plus the proposed request. Supply counts eligible nearby candidates. Demand at or below supply uses 1x; up to twice supply uses 1.25x; up to three times supply uses 1.5x; higher demand uses 2x. With no available drivers, the estimate stays at 1x and reports no availability.
+
+Amounts use integer paise. The multiplier applies to base, distance and time, followed by the minimum fare, fees/extras and any configured demo tax. Rates are configurable through `SIM_FARE_*`. The quote stores the breakdown and pricing version; booking and payment use that saved amount even if conditions later change. Waiting charges, extra stops and post-trip repricing are not implemented.
+
+References: [upfront pricing](https://www.uber.com/us/en/marketplace/pricing/upfront-pricing/), [surge pricing](https://www.uber.com/us/en/marketplace/pricing/surge-pricing/), [rider pricing and driver earnings](https://www.uber.com/us/en/marketplace/pricing/), and the [2018 India upfront-fare explainer](https://www.uber.com/in/en/blog/understanding-upfront-fares-2/). These were reviewed on November 28, 2026; the older India article is not a current rate card.
+
+### Payments
+
+Completed rides produce one simulated collection. Cancelled and unmatched rides do not. Ride Service retries completion-event delivery every five seconds without blocking matching. Payment Service fetches the canonical ride amount through an internal API instead of trusting a browser or event-supplied price.
+
+Passengers choose Demo card ending 4242 or Demo UPI. Successful payments have printable/downloadable receipts. Failed payments require an explicit retry with the current version and an idempotency key; replaying a completion event does not retry a decline. Transactions, unique constraints and an inbox prevent duplicate attempts across delivery, replay and concurrent requests.
+
+Driver payment history shows passenger collections, not driver earnings. No real card numbers, CVVs, UPI IDs, bank details or payment-provider credentials are collected. Refunds, commissions and payouts are not implemented. Receipts are simulation records, not tax invoices.
+
+### Realtime updates
+
+Realtime authenticates the first WebSocket frame and reads the authorized Ride API every 1.5 seconds. It pushes changed ride/location snapshots and driver offers. It has no separate location database and does not accept client location writes; Driver Service owns those changes.
+
+Tokens are sent in the first frame, not in URLs or browser storage. The service checks origins, revalidates sessions and ownership, limits frames/messages/connections, applies backpressure protection and uses ping/pong heartbeats. Reconnect uses exponential backoff with jitter. HTTP polling remains as recovery. This is snapshot polling with WebSocket delivery, rather than Kafka-based push.
+
+### Notifications
+
+Both accounts have a persistent inbox with read/unread state, filters, pagination and links to owned trips/payments. The inbox refreshes every ten seconds while visible; navigation counts refresh every fifteen seconds and after read actions.
+
+Notification Service pulls up to fifty pending records per source every three seconds. It saves recipient messages before acknowledging the source. `(source, event_id, user_id)` is unique, so replay does not create another message or email job. Existing events are backfilled once. Invalid events retain only their source ID and a payload hash in quarantine.
+
+Email is off by default and has separate SMTP settings from Auth. Enabling it also requires a verified user's opt-in. Old events do not produce backfill emails. Failed sends retry up to five times with exponential backoff; opting out cancels pending jobs. An in-flight email may still arrive, and a crash after SMTP acceptance can cause a duplicate despite a stable Message-ID. In-app delivery is independent of email delivery.
+
+## API reference
+
+The paths below include the Nginx prefix. Protected routes use a Bearer access token. All writes require `X-Requested-With: uber-clone`; supplied origins must match `CORS_ORIGIN`. Services validate role and ownership themselves. Pagination uses cursors and returns twenty records per page where supported.
+
+| Service | Prefix | Routes |
 | --- | --- | --- |
-| POST | `/register` | Register name/email/password/role |
-| POST | `/login` | Login with optional remember flag |
-| POST | `/refresh` | Rotate the HttpOnly refresh session |
-| POST | `/logout` | Revoke the current browser session |
-| GET | `/me` | Fetch the authenticated account |
-| POST | `/forgot-password` | Request a reset email; generic response |
-| POST | `/reset-password` | Consume reset token and set password |
-| POST | `/verify-email` | Consume email verification token |
-| POST | `/resend-verification` | Resend to authenticated account |
-| POST | `/change-password` | Verify current password and replace it |
-| GET | `/access/customer`, `/access/driver` | Exercise role authorization |
-| GET | `/config` | Public provider availability, no secrets |
-| GET | `/google/start`, `/google/callback` | Google authorization redirect flow |
+| Auth | `/api/auth` | `POST /register`, `/login`, `/refresh`, `/logout`, `/forgot-password`, `/reset-password`, `/verify-email`, `/resend-verification`, `/change-password`; `GET /me`, `/config`, `/access/customer`, `/access/driver`, `/google/start`, `/google/callback` |
+| User | `/api/users` | `GET/PUT /me`; `GET/POST /me/places`; `PUT/DELETE /me/places/:id`; `GET/PUT /me/preferences` |
+| Driver | `/api/drivers` | `GET/PUT /me`; `GET/POST /me/vehicles`; `PUT/DELETE /me/vehicles/:id`; `POST /me/vehicles/:id/activate`; `GET/PUT /me/availability`; `POST /me/heartbeat`; `PUT /me/location` |
+| Ride | `/api/rides` | `POST /quotes`, `/`; `GET /active`, `/history`, `/offers`, `/:id`; `POST /offers/:id/decline`, `/:id/accept`, `/:id/arrive`, `/:id/start`, `/:id/complete`, `/:id/simulate`, `/:id/cancel` |
+| Payment | `/api/payments` | `GET/PUT /preferences`; `GET /history`, `/rides/:rideId`, `/:id`, `/:id/receipt`; `POST /:id/retry` |
+| Notification | `/api/notifications` | `GET /`, `/preferences`; `PUT /preferences`; `POST /:id/read`, `/read-all` |
+| Realtime | `/ws` | WebSocket connection with first-frame authentication |
 
-## Checks
+Common request bodies:
 
-With local PostgreSQL and Mailpit running and the root `.env` configured:
+| Operation | Body / extra header |
+| --- | --- |
+| Create quote | `{pickup: {label, latitude, longitude}, destination: {label, latitude, longitude}, passengers}` |
+| Book ride | `{quoteId}` and UUID `Idempotency-Key` |
+| Advance/simulate ride | `{version}` |
+| Cancel ride | `{version, reason}` |
+| Set availability | `{online: true, latitude, longitude}` or `{online: false}` |
+| Update driver location | `{latitude, longitude}` |
+| Retry payment | `{version}` and UUID `Idempotency-Key` |
+| Mark notifications read | `POST /:id/read`, or `/read-all` with `{before: "<ISO timestamp>"}` |
+| Notification email preference | `{emailEnabled: true}` or `{emailEnabled: false}` |
+| WebSocket first frame | `{type: "authenticate", token: "<access token>", rideId: "<optional UUID>"}` |
+
+Internal APIs use a separate `INTERNAL_SERVICE_TOKEN` in `X-Service-Token`. Nginx blocks internal driver, ride, payment and notification paths. Public clients must never receive that token. Metrics use a different credential and are also blocked at the public gateway.
+
+## Optional integrations
+
+### Google sign-in
+
+1. Create/select a project in [Google Cloud Console](https://console.cloud.google.com/) and configure the OAuth consent screen for this project.
+2. Add test accounts while the app is in testing mode.
+3. Create a Web application OAuth client. Use `http://localhost:8080` as the authorized origin.
+4. Add `http://localhost:8080/api/auth/google/callback` as the exact redirect URI.
+5. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` in the ignored `.env`.
+6. Run `docker compose up -d --force-recreate auth-service` and reload the login page.
+
+New Google accounts use the role selected during registration. Returning accounts keep their existing role. See Google's [web-server OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server) for provider configuration.
+
+### Email
+
+Auth uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_FROM` and optional `SMTP_USER`/`SMTP_PASSWORD`. Mailpit is the default. Configure an external provider in `.env` if you want real delivery.
+
+For notification email, set `NOTIFICATION_EMAIL_ENABLED=true` and configure `NOTIFICATION_SMTP_*` separately. The default notification host/port is Mailpit at `mailpit:1025`, with no credentials. Recreate Notification Service, then enable Email updates in the verified user's inbox. Auth's Gmail credentials are not inherited.
+
+Authenticated notification SMTP requires TLS. Use the provider's TLS settings and keep passwords out of Git. Local Mailpit messages are available at [localhost:8025](http://localhost:8025).
+
+### Kafka
+
+For the full local stack:
+
+```powershell
+docker compose --profile full up -d --build
+```
+
+Set `RIDE_EVENTS_ENABLED=true` and `PAYMENT_EVENTS_ENABLED=true` in `.env`, then recreate Ride and Payment Services to enable the Kafka path. Events use the `ride-events` topic and ride UUID keys. HTTP and Kafka delivery can run together; consumers deduplicate events. Broker failure leaves work pending and does not undo completed rides.
+
+Kafka runs as a single development broker, with a 128-256 MB JVM heap. Its volume initializer exits after setting volume ownership. Keep it off when working on features that do not need it.
+
+## Monitoring
+
+Monitoring is optional and does not start with the normal application command.
+
+```powershell
+npm run monitoring:up
+npm run monitoring:check
+npm run monitoring:test-rules
+npm run monitoring:status
+npm run monitoring:stop
+```
+
+`monitoring:up` generates credentials if needed, builds the services and starts Prometheus/Grafana through `docker-compose.monitoring.yml`. It starts Payment Service in HTTP mode without adding Kafka. `monitoring:setup` only prepares the credentials. Allow two fifteen-second scrape intervals after a fresh startup before checking results.
+
+Grafana is at [localhost:3008](http://localhost:3008), with username `admin`. Read its password locally from `.local/monitoring/grafana-admin-password`. The scrape token is in `.local/monitoring/metrics-token`. Both files are ignored by Git and excluded from Docker build contexts. Setup preserves existing credentials. On Linux, the generated mode-0600 files must be readable by the corresponding container users.
+
+Keep the password file with the Grafana volume: its first startup initializes the admin password, and replacing the file alone does not reset an existing account.
+
+The provisioned **Service Operations** dashboard covers seven services in fifteen panels: availability, dependency checks, request rate, 5xx errors, p95 latency, Node memory, database pool pressure, delivery backlogs, email failures and WebSocket connections. Seven alert rules cover outages, dependency failures, sustained errors/latency, old deliveries, exhausted email retries and failed queue-metric collection. Alerts are visible in the dashboards; Alertmanager and external alert delivery are not configured.
+
+Metrics labels contain fixed service names, route templates, methods, status codes and queue/pool names. They exclude headers, bodies, query strings, account details, tokens and record IDs. Unknown URLs share an `unmatched` label. Health checks and scrapes do not count as application traffic. Queue queries read only the owning service's schema and have a 1.5-second statement timeout. Collection failure removes stale values instead of reporting an empty queue.
+
+Both monitoring UIs bind to localhost. Grafana disables anonymous access and sign-up. Metrics require their separate bearer token; without monitoring configuration, `/metrics` returns 404. Node RSS is not total Docker/WSL RAM. Pool `total` includes `idle`, and `waiting` counts requests waiting for a connection; those series should not be added together. Latency/rate panels need traffic and multiple samples.
+
+Each monitoring container has a 256 MB memory cap and 0.5 CPU limit. Prometheus retains two days or approximately 256 MB of time-series blocks; head/WAL data can use additional disk. Stopping monitoring keeps the data volumes. Base Compose commands may recreate backends without token mounts; use `monitoring:up` to restore the overlay when needed.
+
+Configuration references: [Prometheus client](https://github.com/prometheus/client_js), [Prometheus configuration](https://prometheus.io/docs/prometheus/latest/configuration/configuration/), [Grafana provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/) and [Grafana Docker configuration](https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/).
+
+## Checks and tests
+
+Build the backend packages before running integration suites. Local PostgreSQL, Redis, Auth and Nginx must be running for the suites that use them. Start Payment Service before its gateway-dependent checks.
 
 ```powershell
 npm run build
-npm run test:auth
-npm run test:auth:gateway
-npm run test:user
-npm run test:driver
-npm run test:ride
+npm run typecheck
 npm --prefix frontend run build
 npm --prefix frontend run lint
 ```
 
-Integration tests exercise both roles, duplicate registration, hashing, verification, single-use recovery tokens, password changes, refresh rotation, session revocation/expiry, CSRF rejection and login rate limiting. Test accounts are deleted afterwards. The gateway check requires the running stack at port 8080. Live Google login requires credentials and user interaction; it is not exercised by these tests.
+| Command | Covers |
+| --- | --- |
+| `npm run test:auth` | Registration, verification/recovery, sessions, password changes, roles and request validation |
+| `npm run test:auth:gateway` | Login, refresh, account lookup, logout and frontend routes through Nginx |
+| `npm run test:user` | Passenger persistence, saved-place limits, preferences, ownership and stale updates |
+| `npm run test:driver` | Driver/vehicle ownership, online leases, Redis recovery and simulated movement |
+| `npm run test:ride` | Quotes, matching, reservations, lifecycle, idempotency, ownership and failure recovery |
+| `npm run test:fare` | Fare totals, minimums, surge, configurable rates and invalid inputs |
+| `npm run test:payment` | Canonical amounts, duplicate delivery, declines/retries, receipts and ownership |
+| `npm run test:realtime` | WebSocket authentication, ownership, revocation, snapshots and recovery |
+| `npm run test:notification` | Inbox/read state, pagination, source replay, SMTP retries and opt-out |
+| `npm run test:metrics` | Private endpoints, bounded labels, registry isolation and failed probe recovery |
+| `npm run monitoring:test-rules` | Prometheus configuration and synthetic alert scenarios |
+| `npm run monitoring:check` | Seven live scrapes, dependency/queue checks, dashboard queries and access restrictions |
 
-For public deployment, use HTTPS, `COOKIE_SECURE=true`, the deployed origin/redirect URLs, a real SMTP provider and properly restricted database accounts. Current Compose is a local evaluation stack; Mailpit and single-node Kafka are for local use. Do not commit `.env`, tokens, credentials or private keys.
+Tests use disposable local fixtures and clean them up. Auth tests send only to local Mailpit; notification email tests use a loopback test SMTP server. Live Google sign-in requires credentials and manual interaction. Do not combine integration suites that change process configuration into one Node process.
 
-## Lower resource development
-
-The default Compose stack runs PostgreSQL, Redis, Authentication, User, Driver, Ride, Realtime and Notification Services, the static frontend, Nginx and Mailpit. Payment Service and Kafka remain available under the `full` profile. Notification delivery from Payment Service retries while that service is stopped.
+For the optional real-broker checks, start Kafka and wait for it to become healthy:
 
 ```powershell
-# Daily passenger/driver development (11 containers)
-docker compose up -d
-# Full stack when working on ride/event features
-docker compose --profile full up -d
-# Stop optional services without deleting data
-docker compose --profile full stop payment-service kafka
-# Stop the project when finished (preserves database volumes)
-docker compose --profile full stop
+docker compose --profile full up -d kafka
+npm run test:ride:events
+$env:PAYMENT_TEST_KAFKA = 'true'
+npm run test:payment
+Remove-Item Env:PAYMENT_TEST_KAFKA
+docker compose --profile full stop kafka
 ```
 
-Inactive service routes resolve at request time so Nginx can start without those services. They become available when the full profile runs. Node runtime images install only the selected service's production dependencies; TypeScript and development tools stay in the build stage. Kafka uses a small development JVM heap (128–256 MiB); increase it for future load testing.
+The Kafka checks use isolated topics/groups and temporary databases. Stopping Kafka afterwards reduces local resource use.
 
-Build only the component you changed, for example `docker compose up -d --build auth-service`. Avoid rebuilding all services on every edit. Docker images occupy disk; stopping unused containers is the direct way to reduce runtime memory. No volumes need to be deleted.
+## Current limitations
 
-For WSL memory retained after builds, Docker recommends WSL `autoMemoryReclaim`. A global WSL memory limit affects every WSL distribution; configure it separately after considering other workloads. Do not shut WSL down during an active login or database operation.
+Trips, locations and payments are simulated. The map line is illustrative, without geocoding, road routing or live traffic. OpenStreetMap attribution is displayed; a different compatible tile provider can be selected through `VITE_MAP_TILE_URL`. A deployed app must follow its tile provider's terms and capacity limits.
 
-## Frontend libraries and assets
+Matching uses a bounded Redis scan, and Realtime reads authorized snapshots per connection. Those choices suit this project; a larger deployment would need indexed geospatial matching and event-driven fan-out. Redis lease expiry can leave a driver visible briefly after a tab closes or a session is revoked.
 
-Use `lucide-react` for interface icons throughout the project, with named imports so only used icons are bundled. Use consistent SVG sizing/stroke widths and accessible labels on icon buttons. Prefer established libraries for standard behavior, selecting dependencies that fit the feature and resource budget.
+The local services share one PostgreSQL instance/user, although schema ownership is separated in code. Cloud deployment, HTTPS certificates, separate production database roles, CI/CD, backups/restore checks and deployment-scale load testing remain to be done. A public deployment also needs `COOKIE_SECURE=true`, matching origin/OAuth URLs, service identity/TLS and a configured mail provider.
 
-Brand marks remain separate from interface icons: the local Uber SVG wordmark is sourced from Simple Icons (`siUber`, installed as a development dependency), and the Google sign-in mark is a reusable multicolor SVG component. Do not use emoji or text arrows in place of UI icons. Maintain the Uber reference layout and reusable components as new pages are implemented.
+The frontend uses Lucide for UI icons, Radix for dialogs and Leaflet for maps. The Uber wordmark asset comes from Simple Icons; brand marks are kept separate from interface icons. The project follows the public Uber layout while keeping its student-simulator identity visible.
 
-## Passenger accounts (User Service)
+## Development workflow
 
-Passengers land at `/passenger` after signing in. Overview, personal details, saved places, ride preferences and security are responsive on desktop and mobile. Saved places support a map or manual latitude/longitude; no device location permission is requested. Preferences are stored and shown to the assigned driver when a ride is requested.
-
-The `users` schema owns `customer_profiles`, `saved_locations` and `customer_preferences` in the local `uber_clone` database. Auth owns identity/email; User Service validates active sessions through Auth's HTTP API and accepts only the customer role. The identity UUID is an external reference, with no cross-service foreign key or direct reads of Auth tables. Profiles initialize idempotently on first access. Versioned migrations run at startup and preserve existing data. Profile/preference versions prevent stale updates; saved-place queries enforce ownership and transactional limits (20 total, one Home and one Work).
-
-All endpoints below use the gateway prefix `/api/users`, a Bearer access token and the same mutation header/origin policy as authentication:
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET / PUT | `/me` | Read/update display name and optional international phone number |
-| GET / POST | `/me/places` | List/create saved places |
-| PUT / DELETE | `/me/places/:id` | Edit/remove an owned place |
-| GET / PUT | `/me/preferences` | Read/update ride preferences |
-
-Phone numbers are explicitly unverified. Email changes remain outside this component. Radix Dialog supplies modal focus trapping, Escape and accessibility; React Leaflet/Leaflet supplies maps, loaded only when needed. OpenStreetMap attribution is visible, with a tile-request referrer policy supporting its usage policy. `VITE_MAP_TILE_URL` may select another compatible tile provider; production deployments must follow their provider's terms/capacity limits.
-
-`npm run test:user` exercises PostgreSQL persistence, real Auth session introspection, RBAC, ownership, validation, stale versions, CSRF and concurrent saved-place limits using disposable local fixtures. Build Auth first with `npm run build`. The tests require Auth/gateway and local PostgreSQL running; fixtures never send SMTP email.
-
-## Driver accounts (Driver Service)
-
-Drivers land at `/driver` with a setup checklist, driver details, up to three owned vehicles, availability, a simulated location map and account security. Profiles and vehicles persist in the `drivers.driver_profiles` and `drivers.vehicles` tables inside `uber_clone`. The service introspects active sessions through Auth, requires the driver role, enforces ownership on every vehicle operation, and applies versioned migrations at startup. Profile/vehicle updates use optimistic versions. Per-driver PostgreSQL row locks serialize mutations, including the vehicle limit and selecting one active vehicle. Plate identifiers are normalized and unique; deleting an active vehicle requires choosing another before going online.
-
-Going online requires a verified email, an international-format phone number, a simulated license with a valid unexpired date and an active vehicle. These are simulator readiness checks, not real identity/document approval. Use demo details. Drivers must go offline before changing profiles/vehicles. Phone numbers are not OTP verified. There are no real dispatches, earnings or document uploads.
-
-Redis stores only a short-lived online record (`drivers:online:<identity UUID>`) containing the selected vehicle UUID, demo coordinates and last-update time. Each record has a 90-second expiry. The driver workspace renews it every 20 seconds through authenticated heartbeat requests; location updates also renew it. Renewals use Redis `SET XX` so an expired lease cannot be silently resurrected. Closing the page, a lost connection or background browser throttling lets the lease expire; returning after expiry requires going online again. Sign-out attempts to clear presence, then revokes the Auth session even if Redis is unavailable. Other open driver tabs can keep an online lease alive until they sign out/stop heartbeats. An already-written presence record can remain until its short expiry after session revocation; new requests are rejected immediately by Auth.
-
-All paths below use `/api/drivers`, Bearer authentication and the mutation header/origin policy:
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET / PUT | `/me` | Read/update driver details (PUT requires version) |
-| GET / POST | `/me/vehicles` | List/create vehicles (first is automatically active) |
-| PUT / DELETE | `/me/vehicles/:id` | Update/remove an owned vehicle (PUT requires version) |
-| POST | `/me/vehicles/:id/activate` | Select one active vehicle |
-| GET / PUT | `/me/availability` | Read availability/readiness; set online or offline |
-| POST | `/me/heartbeat` | Renew a live online lease |
-| PUT | `/me/location` | Update demo coordinates while online |
-
-Set availability with `{ "online": true, "latitude": 28.6139, "longitude": 77.209 }` or `{ "online": false }`. Location accepts `{ "latitude": 28.63, "longitude": 77.22 }`. Coordinates are validated server-side. Map interaction never requests GPS permission. Redis is required for safe mutation/availability checks; dependency failures return a retryable error and never bypass eligibility. `/ready` checks PostgreSQL and Redis. PostgreSQL and Redis host ports bind only to `127.0.0.1` for local inspection/tests; application service ports remain internal.
-
-Run `npm run test:driver` with the default stack running after `npm run build`. The disposable local fixtures cover roles, session revocation, ownership, validation, stale updates, unique plates, concurrent vehicle limits/activation, expired licenses, email verification, online/offline transitions, heartbeat expiry, simulated movement, Redis outage and a real Nginx API request. No real SMTP messages are sent. Existing authentication and passenger regression tests should also pass.
-
-## Rides (Ride Service)
-
-Passengers can book at `/passenger/book`, follow a trip at `/passenger/ride` and view history at `/passenger/history`. Drivers receive timed offers at `/driver/requests`, operate a trip at `/driver/ride` and have their own history. An individual trip URL includes its UUID and survives a page reload. The UI uses the existing SVG brand assets, Lucide icons, Radix dialogs and lazy-loaded React Leaflet maps. Realtime Service delivers changed snapshots over WebSockets; HTTP polling every 3–4 seconds remains as recovery while visible. Ended-trip HTTP polling stops.
-
-The Ride Service owns the `rides` schema: `quotes`, `rides`, `offers`, and the transactional event outbox `events`. Passenger identity/name/preferences come through Auth and User HTTP APIs. Availability/vehicles/location come through Driver's authenticated internal APIs. No business service reads another service's database tables. Foreign keys stay within a service's own schema. The local evaluation stack shares one PostgreSQL instance/user; a public production deployment needs separate database credentials, TLS and operational hardening.
-
-### Booking and fare rules
-
-A verified passenger requests a quote for two named map points and 1–4 passengers. Supported trips are 0.2–100 km apart by straight-line distance. Address text is not geocoded: choose its corresponding pin or enter coordinates. Demo New Delhi locations are prefilled; GPS permission is never requested. The dashed map line is illustrative, not a road route.
-
-Quotes expire after five minutes. New quotes use the versioned upfront demo pricing model documented below: estimated time/distance, local supply/demand, a minimum fare, booking fee and configured extras. Existing quotes and rides retain their saved fare snapshots. No real money, driver payouts or cancellation fees are processed.
-
-Booking requires a UUID `Idempotency-Key`. Retrying the same quote/key returns the same ride, including after completion. Reusing a key for a different quote is rejected. Database constraints plus transactions enforce one active ride per passenger and driver. The server computes/stores fare quotes and rejects client-supplied prices. Quote and ride endpoints enforce account ownership.
-
-### Matching and trip lifecycle
-
-The background worker finds online, eligible drivers with enough seats within 10 km, offers to the nearest available candidate, and waits up to 20 seconds. A declined/expired driver is not offered that same request again. The search ends after 90 seconds as `no_driver`; passengers can retry with a new quote. A driver has at most one pending offer. Current local matching scans at most 1,000 online Redis keys and returns up to 20 candidates; production-scale matching should replace this bounded scan with a geospatial index.
-
-Lifecycle: `searching → accepted → arrived → in_progress → completed`; either participant may cancel an active trip. Only the assigned verified driver advances it. Versions reject stale status changes. The driver must be online and within 300 m of the pickup to mark arrival, and within 300 m of the destination to complete. **Move demo car** advances the server-owned simulated position toward the next stop; it does not automatically start or finish a ride. Reloading the page resumes the trip. If the driver's online lease expires, the ride stays assigned; go online again in Availability to move the demo car.
-
-Acceptance reserves the driver through Driver Service before committing the ride. Driver details, vehicle edits and going offline are blocked while assigned. Completion/cancellation sets a durable release-pending flag; the worker retries idempotent releases. Failed acceptance compensates immediately when possible. A reconciliation pass releases orphaned reservations older than 60 seconds, preserving active accepted trips. This handles process crashes between the two service writes without cross-database transactions. History is ownership-filtered and cursor-paginated (20 items).
-
-### API and internal security
-
-All public routes below use `/api/rides`, an active Bearer session and the existing mutation header/origin policy:
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| POST | `/quotes` | Verified passenger: pickup/destination `{label, latitude, longitude}`, passengers |
-| POST | `/` | Book `{quoteId}` with UUID `Idempotency-Key` |
-| GET | `/active` | Current account's active ride or null |
-| GET | `/history?cursor=<ride UUID>` | Finished/cancelled/unmatched history |
-| GET | `/offers` | Verified driver: own pending offer |
-| POST | `/offers/:id/decline` | Decline an owned offer |
-| POST | `/:id/accept` | Accept a live offer assigned to the driver |
-| GET | `/:id` | Participant-only trip details and current demo location |
-| POST | `/:id/arrive`, `/:id/start`, `/:id/complete` | Assigned driver; `{version}` |
-| POST | `/:id/simulate` | Assigned driver; `{version}`; move toward pickup/destination |
-| POST | `/:id/cancel` | Participant; `{version, reason}` |
-
-Driver internal routes provide nearby candidates, snapshots, reservations, releases and simulated movement. They require a separate random `INTERNAL_SERVICE_TOKEN` through `X-Service-Token`, compared using constant-time hashes. The gateway blocks `/api/drivers/internal/*` and `/api/rides/internal/*`. Internal application ports remain unpublished. Never put this token in a `VITE_` variable, repository file or frontend request. A local token has been generated only in the ignored root `.env`; another checkout must generate its own. Internal HTTP is for this isolated local Compose network; deploy with service identity/TLS for a public environment.
-
-### Durable events and optional Kafka
-
-Each lifecycle change writes its event in the same PostgreSQL transaction. Events contain IDs, version, status and simulated amount/currency, without addresses, license numbers or email. `ride.completed` triggers the Payment Service. The default stack leaves Kafka off to save RAM, and keeps events durably pending in the outbox.
-
-To enable local event delivery, run `docker compose --profile full up -d kafka`, set `RIDE_EVENTS_ENABLED=true` in the ignored `.env`, then recreate only Ride Service. Events publish to `ride-events` keyed by ride UUID and include a unique `eventId`. Delivery is **at least once**: consumers must deduplicate by `eventId` and handle versions; marking published after acknowledgement permits a duplicate after a crash. Broker failures leave rows pending for retry and do not undo a ride. Payment Service consumes completion events; Realtime Service supplies snapshot-based push independently; Notification Service independently pulls and acknowledges durable ride/payment outboxes.
-
-### Ride checks
-
-Run `npm run build` then `npm run test:ride` with local PostgreSQL, Redis, Auth/User and gateway running. Tests create disposable accounts with no SMTP sends, run Driver's real HTTP server on an ephemeral loopback port, and use PostgreSQL/Redis rather than mocks. They cover roles/ownership, fare integrity, quote expiry, idempotent concurrent booking, matching/offer expiry and decline, reservations, all trip transitions, movement/distance guards, concurrent cancellation, release/recovery, event uniqueness, cursor isolation, session revocation and gateway internal-route blocking. Fixtures are removed afterwards. Regression commands for Auth, User and Driver remain above.
-
-For a manual two-device demo: sign in as a verified driver, complete setup, go online at a demo point and open Ride requests. In a separate browser profile/device, sign in as a verified passenger and book nearby. Accept, move toward pickup, mark arrival, start, move toward destination and complete. Both accounts then see the trip in history. Use separate browser profiles for simultaneous accounts because refresh cookies are shared between tabs in one profile.
-
-Optional real-broker check: start only Kafka with `docker compose --profile full up -d kafka`, wait for it to become healthy, then run `npm run test:ride:events`. This test creates and deletes its own isolated PostgreSQL database and Kafka topic, verifies delivery with a real consumer, and confirms a failed broker connection leaves the next event unpublished. Stop Kafka afterwards with `docker compose --profile full stop kafka` to return to the lower-memory stack.
-
-## Payment Service
-
-Payment Service owns the `payments` schema: `preferences`, `payments`, immutable `attempts`, the deduplicating `inbox`, and metadata-only `rejected_events`. Default Compose now runs ten containers with Payment Service active and Kafka optional. A completed ride creates one simulated collection; cancelled and unmatched rides do not. Previously completed rides are picked up from the existing completion-event outbox as well.
-
-The passenger selects **Demo card ending 4242** or **Demo UPI** under Wallet & payments. These are test labels, not stored payment credentials. Successful collections generate passenger-only receipts with printable and downloadable copies. A selectable decline scenario exercises failure recovery; change the setting to approve and explicitly retry a failed payment. Already successful payments cannot be charged again. No real payment gateway, card data, CVV, UPI identity, bank account, refund or driver payout is involved. Passenger collection status is visible to the assigned driver, but rider fare is not presented as driver earnings.
-
-Ride Service delivers completion events through a durable HTTP outbox every five seconds. This worker is independent of matching, so payment outages do not block offers. Payment Service fetches the canonical completed-ride snapshot through Ride's authenticated internal API; the browser and Kafka payload cannot choose a charge amount. Event IDs are checked against the canonical completion event. Per-ride transactions, a unique ride/payment constraint, an inbox and idempotency keys prevent duplicate attempts across HTTP delivery, Kafka replay, retries and concurrent requests. A decline is a processed event; replaying delivery never silently retries it. User-requested retry uses a UUID `Idempotency-Key` and the current payment version.
-
-The HTTP outbox remains active in low-memory development. Optional Kafka consumption is enabled with `RIDE_EVENTS_ENABLED=true` and `PAYMENT_EVENTS_ENABLED=true`, with Kafka running. Both transports can operate together safely. The consumer uses a durable group and awaits database commits before acknowledging messages. Transient failures are retried; malformed or permanently rejected events retain only topic/partition/offset, a safe reason and a payload hash, not a copy of potentially sensitive payloads. Broker reconnect attempts do not prevent payment HTTP APIs from starting. Internal payment routes are blocked at Nginx and require the existing separate internal token.
-
-Public API prefix: `/api/payments`. All routes require a live Bearer session; mutations use the shared origin/custom-header policy.
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET / PUT | `/preferences` | Passenger's demo method, outcome and optimistic version |
-| GET | `/history?cursor=<payment UUID>` | Role/ownership-filtered activity, 20 items per page |
-| GET | `/rides/:rideId` | Participant's payment or pending delivery state |
-| GET | `/:id` | Owned payment details |
-| POST | `/:id/retry` | Verified passenger; `{version}` plus UUID idempotency header |
-| GET | `/:id/receipt` | Passenger-only receipt after simulated success |
-
-Both `/passenger/payments` and `/driver/payments` are responsive. Completed ride details also show collection status. A receipt is explicitly a simulation receipt, not an official Uber receipt or tax invoice. Frontend payments cannot expose internal credentials.
-
-### Fare model research and implementation
-
-Uber describes an **upfront rider price** using predicted trip time and distance, marketplace conditions and applicable extras. Its surge documentation describes geographic supply/demand imbalance. Its older India explainer also describes upfront fares using expected travel and nearby rider/driver activity. These sources describe the approach, not a universal current INR tariff or a reproducible private pricing algorithm. Driver compensation is separate from the rider price.
-
-Sources checked November 28, 2026:
-
-- [Uber Marketplace: upfront pricing](https://www.uber.com/us/en/marketplace/pricing/upfront-pricing/) — estimated trip inputs, marketplace factors and possible trip-change adjustments; US scope.
-- [Uber Marketplace: surge pricing](https://www.uber.com/us/en/marketplace/pricing/surge-pricing/) — local demand and available supply.
-- [Uber Marketplace: pricing](https://www.uber.com/us/en/marketplace/pricing/) — rider price and driver fare are different.
-- [Uber India: understanding upfront fares](https://www.uber.com/in/en/blog/understanding-upfront-fares-2/) — January 17, 2018 explainer, not a current rate card or tax source.
-
-Our implementation is **Uber-style upfront pricing with deterministic local surge**, version `upfront-demo-v2`. It is not Uber's private model or official city pricing. All coefficients below are project-owned demo assumptions:
-
-1. Route distance = Haversine straight-line distance × 1.3, rounded to 0.01 km. Predicted minutes = ceiling(distance / 24 km/h × 60 × configured traffic factor), minimum three minutes. There is no live traffic feed or road-routing service.
-2. Metered subtotal = INR 50 base + INR 12/km + INR 2/predicted minute.
-3. Nearby demand = currently searching rides within 10 km plus this proposed request. Supply = eligible available drivers returned by Driver Service for that pickup and passenger count. The bounded local scans from Ride/Driver Service apply; these are simulator signals, not Uber marketplace data.
-4. Demo multiplier: 1× when demand ≤ supply; 1.25× up to 2 requests/available driver; 1.5× up to 3; otherwise 2×. If supply is zero, keep 1× and expose no drivers rather than pretending a higher price creates availability. Thresholds and the 2× cap are our rules, not Uber's published surge formula. No personal characteristics influence pricing.
-5. Add the rounded demand adjustment to the metered subtotal, then enforce the INR 80 minimum. Add INR 10 booking fee and any configured toll/surcharge amounts. Demo tax is computed on that sum using the configured basis-point rate. Tolls, surcharge and tax default to zero; no live toll/tax data or statutory rate is claimed.
-6. Store the full breakdown, rates, demand/supply counts and pricing version in the five-minute quote. Booking requires accepting that quote. Completion and Payment Service use the stored amount even when supply, settings or pricing code later changes. Trip rerouting, extra stops, waiting penalties and post-trip repricing are outside the current ride feature.
-
-All money is integer paise and fractional adjustments round to the nearest paise. Example with no surge: a one-kilometre modeled trip and three predicted minutes has INR 68 metered subtotal, INR 12 minimum adjustment and INR 10 booking fee, total INR 90. The `SIM_FARE_*` variables in `.env.example` configure the demo tariff on the server. They never come from browser request bodies. A traffic factor of 10000 basis points means 1×; tax of zero means no simulated tax. Older `sim-v1` fare snapshots continue to render and collect at their original price.
-
-### Payment and fare checks
-
-Run `npm run build`, then `npm run test:fare` and `npm run test:payment`. Payment tests create an isolated temporary PostgreSQL database and synthetic Auth accounts, exercise a real Ride HTTP billing server, and delete those fixtures afterwards. Coverage includes amount integrity, legacy snapshots, concurrent duplicate delivery, declines/retries, receipts, roles, stale versions, idempotency, service outages, HTTP delivery retry, malformed event quarantine and pagination. No SMTP messages or real payments are sent.
-
-For the real Kafka consumer check, temporarily start only Kafka, set `$env:PAYMENT_TEST_KAFKA='true'` in the test terminal, run `npm run test:payment`, then remove that terminal variable and stop Kafka again. The check uses a unique disposable Kafka topic/group and the isolated test database, verifies consumer delivery and duplicate suppression, and removes its topic afterwards. Do not run multiple integration suites that mutate shared process configuration in one Node process.
-
-### Realtime Service
-
-The default local stack now includes Realtime Service on the internal port 3006.
-Nginx upgrades `/ws`; the browser uses `wss://` automatically when hosted over HTTPS.
-No credentials are sent in the URL or saved to browser storage.
-
-The client sends one first-frame `{ "type": "authenticate", "token": "<in-memory access token>", "rideId": "<optional ride UUID>" }`.
-Without a ride ID, the subscription follows the signed-in user's active ride.
-The server verifies the current session and calls the authorized Ride Service API
-for snapshots and (for drivers) current offers every 1.5 seconds. It only pushes
-changed snapshots. Ride Service enforces participant ownership on every read,
-including current driver location; Realtime has no cross-service database access.
-This is snapshot-based server polling with WebSocket delivery, not Kafka event streaming.
-It intentionally works without Kafka or a new database. Redis remains owned by
-Driver Service for location/availability; no duplicate location store is introduced.
-
-The frontend applies snapshots directly in the active-trip and driver-request screens.
-Existing HTTP polling remains as recovery/reconciliation, and reconnect uses bounded
-exponential backoff with jitter. Expired sessions refresh through the existing Auth flow.
-Terminal or unauthorized subscriptions cannot expose other users' trips.
-Origin checks, five-second authentication deadlines, 16 KiB frames, connection/message
-limits, backpressure protection and ping/pong heartbeats bound each connection.
-Use sticky-free independent snapshots when running multiple instances; upstream read
-load scales with connections, so event-driven fanout is a future scaling improvement.
-
-Run `npm run test:realtime` for isolated HTTP/WebSocket integration tests covering
-ride changes, location updates, driver offers, ownership, session revocation,
-backend failure/recovery, malformed messages, missing authentication and origin checks.
-No real accounts or ride records are created by these tests.
-
-## Notification Service
-
-Both roles have a Notifications inbox: `/passenger/notifications` and
-`/driver/notifications`. It includes unread counts in navigation, All/Unread filters,
-20-item cursor pagination, individual read actions, mark-all-as-read and links to
-owned trip/payment details. Lists refresh every 10 seconds while visible; the badge
-refreshes every 15 seconds and immediately after read actions. These updates use HTTP
-polling, while Realtime continues to handle active trip WebSockets independently.
-The UI uses Lucide icons and the existing responsive black/white workspace design.
-
-Notification data is stored in `uber_clone`, schema `notifications`: `messages`,
-`preferences`, `email_jobs` and `rejected_events`. Ride lifecycle events and payment
-attempts gain independent `notification_delivered_at` acknowledgements. Notification
-Service pulls up to 50 pending records per source every three seconds over authenticated
-internal HTTP, saves each event's recipient messages in a transaction, and acknowledges
-only after persistence. A unique `(source,event_id,user_id)` key makes crash/replay
-safe; a failed acknowledgement retries without creating another message or email job.
-Source feeds read only their own service schemas. No business code joins service databases.
-Unknown/malformed events are quarantined as a source ID and SHA256 hash, never raw payloads.
-Existing ride/payment events are backfilled into the inbox once on first startup.
-Driver payment messages explicitly describe passenger collections, not payouts.
-This resource-conscious delivery path does not require Kafka or RabbitMQ.
-
-Public API (bearer token, current-session/role ownership checks, no-store responses):
-- `GET /api/notifications/?unread=true&cursor=<UUID>` — owned inbox and unread count.
-- `POST /api/notifications/:id/read` — idempotent owned read acknowledgement.
-- `POST /api/notifications/read-all` with `{ "before": "<ISO timestamp>" }` — reads only owned messages up to the supplied cutoff.
-- `GET /api/notifications/preferences` and `PUT` with `{ "emailEnabled": true|false }`.
-All writes require the existing `X-Requested-With: uber-clone` and allowed-origin checks.
-Ride/Payment `/internal/notifications` feeds and `/internal/notifications/ack` require
-`INTERNAL_SERVICE_TOKEN` and are blocked by Nginx. There is no public notification-creation endpoint.
-
-### Optional email
-
-In-app messages work with no email provider. `NOTIFICATION_EMAIL_ENABLED=false` is the
-default; notification SMTP configuration is separate from Auth's Gmail settings and does
-not inherit them. To test email safely with the existing local Mailpit service, set
-`NOTIFICATION_EMAIL_ENABLED=true` in ignored `.env`, leave `NOTIFICATION_SMTP_HOST=mailpit`
-and `NOTIFICATION_SMTP_PORT=1025`, then recreate Notification Service. A verified user
-must also enable Email updates in their inbox. Only events occurring after that opt-in
-create email jobs; historical inbox backfill does not send old emails. View local mail
-at http://localhost:8025. No credentials are needed for Mailpit.
-
-For an external provider, configure the separate `NOTIFICATION_SMTP_*` values locally;
-use TLS port 465 with `NOTIFICATION_SMTP_SECURE=true` or STARTTLS port 587 with false.
-Authenticated SMTP requires TLS. Never commit provider passwords. Delivery retries up
-to five times with exponential backoff; failures do not block the in-app inbox. Opt-out
-cancels pending jobs; a message already being sent may still arrive. SMTP is at-least-once:
-a crash after server acceptance but before database commit can duplicate an email despite
-a stable Message-ID. Terminal failures remain in `email_jobs` for inspection, with no
-raw SMTP errors or recipient credentials logged. Email is transactional only; SMS,
-mobile push and marketing broadcasts are outside this implementation.
-
-`npm run test:notification` creates and drops an isolated local PostgreSQL database,
-uses a mock Auth endpoint and loopback-only SMTP server, and covers ownership, revoked
-sessions, validation/CSRF, read idempotence, pagination, source replay and acknowledgements,
-poison-event quarantine, source outages, opt-in, SMTP failures/retries and opt-out.
-No real user accounts or external email delivery are used by this test.
+Changes are made in small increments. Review and run the relevant checks before committing. The project owner handles commits and pushes. Keep credentials, `.env`, `.local/`, private keys, dependencies and build output out of Git.

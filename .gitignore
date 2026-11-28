@@ -12,3 +12,5 @@ Thumbs.db
 *.key
 *.p12
 *.pfx
+# Generated local monitoring credentials (never commit)
+.local/
