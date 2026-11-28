@@ -1,3 +1,6 @@
+import Payments from "../pages/payments/Payments";
+import PaymentDetails from "../pages/payments/PaymentDetails";
+import Receipt from "../pages/payments/Receipt";
 import BookRide from "../pages/passenger/BookRide";
 import RideTracking from "../pages/passenger/RideTracking";
 import RideHistory from "../components/common/RideHistory";
@@ -64,6 +67,9 @@ export default function AppRoutes() {
           <Route path="ride" element={<RideTracking />} />
           <Route path="rides/:id" element={<RideTracking />} />
           <Route path="history" element={<RideHistory />} />
+          <Route path="payments" element={<Payments />} />
+          <Route path="payments/:id" element={<PaymentDetails />} />
+          <Route path="payments/:id/receipt" element={<Receipt />} />
           <Route path="profile" element={<PassengerProfile />} />
           <Route path="places" element={<SavedPlaces />} />
           <Route path="preferences" element={<Preferences />} />
@@ -77,6 +83,8 @@ export default function AppRoutes() {
           <Route path="ride" element={<ActiveRide />} />
           <Route path="rides/:id" element={<ActiveRide />} />
           <Route path="history" element={<RideHistory />} />
+          <Route path="payments" element={<Payments />} />
+          <Route path="payments/:id" element={<PaymentDetails />} />
           <Route path="profile" element={<DriverProfile />} />
           <Route path="vehicles" element={<Vehicles />} />
           <Route path="availability" element={<Availability />} />

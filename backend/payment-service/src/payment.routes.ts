@@ -1,1 +1,1 @@
-// TODO: Register payment status routes and enforce customer ownership.
+export { paymentRoutes, paymentInternalRoutes } from "./payment.controller.js";

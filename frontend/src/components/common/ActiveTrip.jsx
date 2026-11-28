@@ -1,3 +1,4 @@
+import PaymentStatus from "./PaymentStatus";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CarFront, Clock3, Navigation, Check } from "lucide-react";
@@ -213,6 +214,7 @@ export default function ActiveTrip({ onDriverChange }) {
             </div>
           )}
           <FareDetails fare={ride.fare} />
+          {ride.status === "completed" && <PaymentStatus rideId={ride.id} />}
           {ride.cancellationReason && (
             <p className="muted-caption">
               Cancelled by{" "}

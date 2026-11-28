@@ -201,7 +201,7 @@ test("ride quotes, idempotency, matching, reservations, lifecycle, history and f
       quote.fare.base +
         quote.fare.distance +
         quote.fare.time +
-        quote.fare.minimumAdjustment,
+        quote.fare.minimumAdjustment + (quote.fare.surgeAmount??0) + (quote.fare.bookingFee??0) + (quote.fare.tolls??0) + (quote.fare.surcharge??0) + (quote.fare.tax??0),
     );
     assert.equal(quote.fare.currency, "INR");
     assert.equal(

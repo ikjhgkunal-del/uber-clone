@@ -1,3 +1,4 @@
+import { marketContext } from "./pricing.service.js";
 import type { PoolClient } from "pg";
 import type { Principal } from "@uber-clone/shared/http";
 import { ServiceError } from "@uber-clone/shared/errors";
@@ -48,7 +49,7 @@ export function verified(user: Principal, role?: "customer" | "driver") {
 }
 export async function quote(user: Principal, data: QuoteInput) {
   verified(user, "customer");
-  const fare = estimate(data);
+  const fare = estimate(data, await marketContext(data));
   const r = await pool.query(
     'INSERT INTO rides.quotes(customer_id,pickup,destination,passengers,fare) VALUES($1,$2,$3,$4,$5) RETURNING id,pickup,destination,passengers,fare,expires_at AS "expiresAt"',
     [

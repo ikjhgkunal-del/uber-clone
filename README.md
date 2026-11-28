@@ -99,15 +99,15 @@ For public deployment, use HTTPS, `COOKIE_SECURE=true`, the deployed origin/redi
 
 ## Lower resource development
 
-The default Compose stack runs PostgreSQL, Redis, Authentication, User Service, Driver Service, Ride Service, the static frontend, Nginx and Mailpit. Other services and their images remain available under the `full` profile.
+The default Compose stack runs PostgreSQL, Redis, Authentication, User Service, Driver Service, Ride Service, Payment Service, the static frontend, Nginx and Mailpit. Other services and their images remain available under the `full` profile.
 
 ```powershell
-# Daily passenger/driver development (9 containers)
+# Daily passenger/driver development (10 containers)
 docker compose up -d
 # Full stack when working on ride/event features
 docker compose --profile full up -d
 # Stop optional services without deleting data
-docker compose --profile full stop payment-service realtime-service notification-service kafka
+docker compose --profile full stop realtime-service notification-service kafka
 # Stop the project when finished (preserves database volumes)
 docker compose --profile full stop
 ```
@@ -177,7 +177,7 @@ The Ride Service owns the `rides` schema: `quotes`, `rides`, `offers`, and the t
 
 A verified passenger requests a quote for two named map points and 1–4 passengers. Supported trips are 0.2–100 km apart by straight-line distance. Address text is not geocoded: choose its corresponding pin or enter coordinates. Demo New Delhi locations are prefilled; GPS permission is never requested. The dashed map line is illustrative, not a road route.
 
-Quotes expire after five minutes. Fares use integer paise: INR 50 base + INR 12/km + INR 2/estimated minute, minimum INR 80. Estimated route distance is straight-line distance × 1.3; duration assumes 24 km/h with a minimum three minutes. These are documented simulator rules, not Uber prices. The quoted total stays fixed through completion. No real payment, driver earnings, surge pricing or cancellation fee is processed.
+Quotes expire after five minutes. New quotes use the versioned upfront demo pricing model documented below: estimated time/distance, local supply/demand, a minimum fare, booking fee and configured extras. Existing quotes and rides retain their saved fare snapshots. No real money, driver payouts or cancellation fees are processed.
 
 Booking requires a UUID `Idempotency-Key`. Retrying the same quote/key returns the same ride, including after completion. Reusing a key for a different quote is rejected. Database constraints plus transactions enforce one active ride per passenger and driver. The server computes/stores fare quotes and rejects client-supplied prices. Quote and ride endpoints enforce account ownership.
 
@@ -211,9 +211,9 @@ Driver internal routes provide nearby candidates, snapshots, reservations, relea
 
 ### Durable events and optional Kafka
 
-Each lifecycle change writes its event in the same PostgreSQL transaction. Events contain IDs, version, status and simulated amount/currency, without addresses, license numbers or email. `ride.completed` is the future Payment Service trigger. The default stack leaves Kafka off to save RAM, and keeps events durably pending in the outbox.
+Each lifecycle change writes its event in the same PostgreSQL transaction. Events contain IDs, version, status and simulated amount/currency, without addresses, license numbers or email. `ride.completed` triggers the Payment Service. The default stack leaves Kafka off to save RAM, and keeps events durably pending in the outbox.
 
-To enable local event delivery, run `docker compose --profile full up -d kafka`, set `RIDE_EVENTS_ENABLED=true` in the ignored `.env`, then recreate only Ride Service. Events publish to `ride-events` keyed by ride UUID and include a unique `eventId`. Delivery is **at least once**: consumers must deduplicate by `eventId` and handle versions; marking published after acknowledgement permits a duplicate after a crash. Broker failures leave rows pending for retry and do not undo a ride. Payments, realtime push and notifications are separate subsequent components.
+To enable local event delivery, run `docker compose --profile full up -d kafka`, set `RIDE_EVENTS_ENABLED=true` in the ignored `.env`, then recreate only Ride Service. Events publish to `ride-events` keyed by ride UUID and include a unique `eventId`. Delivery is **at least once**: consumers must deduplicate by `eventId` and handle versions; marking published after acknowledgement permits a duplicate after a crash. Broker failures leave rows pending for retry and do not undo a ride. Payment Service consumes completion events; realtime push and notifications remain subsequent components.
 
 ### Ride checks
 
@@ -222,3 +222,54 @@ Run `npm run build` then `npm run test:ride` with local PostgreSQL, Redis, Auth/
 For a manual two-device demo: sign in as a verified driver, complete setup, go online at a demo point and open Ride requests. In a separate browser profile/device, sign in as a verified passenger and book nearby. Accept, move toward pickup, mark arrival, start, move toward destination and complete. Both accounts then see the trip in history. Use separate browser profiles for simultaneous accounts because refresh cookies are shared between tabs in one profile.
 
 Optional real-broker check: start only Kafka with `docker compose --profile full up -d kafka`, wait for it to become healthy, then run `npm run test:ride:events`. This test creates and deletes its own isolated PostgreSQL database and Kafka topic, verifies delivery with a real consumer, and confirms a failed broker connection leaves the next event unpublished. Stop Kafka afterwards with `docker compose --profile full stop kafka` to return to the lower-memory stack.
+
+## Payment Service
+
+Payment Service owns the `payments` schema: `preferences`, `payments`, immutable `attempts`, the deduplicating `inbox`, and metadata-only `rejected_events`. Default Compose now runs ten containers with Payment Service active and Kafka optional. A completed ride creates one simulated collection; cancelled and unmatched rides do not. Previously completed rides are picked up from the existing completion-event outbox as well.
+
+The passenger selects **Demo card ending 4242** or **Demo UPI** under Wallet & payments. These are test labels, not stored payment credentials. Successful collections generate passenger-only receipts with printable and downloadable copies. A selectable decline scenario exercises failure recovery; change the setting to approve and explicitly retry a failed payment. Already successful payments cannot be charged again. No real payment gateway, card data, CVV, UPI identity, bank account, refund or driver payout is involved. Passenger collection status is visible to the assigned driver, but rider fare is not presented as driver earnings.
+
+Ride Service delivers completion events through a durable HTTP outbox every five seconds. This worker is independent of matching, so payment outages do not block offers. Payment Service fetches the canonical completed-ride snapshot through Ride's authenticated internal API; the browser and Kafka payload cannot choose a charge amount. Event IDs are checked against the canonical completion event. Per-ride transactions, a unique ride/payment constraint, an inbox and idempotency keys prevent duplicate attempts across HTTP delivery, Kafka replay, retries and concurrent requests. A decline is a processed event; replaying delivery never silently retries it. User-requested retry uses a UUID `Idempotency-Key` and the current payment version.
+
+The HTTP outbox remains active in low-memory development. Optional Kafka consumption is enabled with `RIDE_EVENTS_ENABLED=true` and `PAYMENT_EVENTS_ENABLED=true`, with Kafka running. Both transports can operate together safely. The consumer uses a durable group and awaits database commits before acknowledging messages. Transient failures are retried; malformed or permanently rejected events retain only topic/partition/offset, a safe reason and a payload hash, not a copy of potentially sensitive payloads. Broker reconnect attempts do not prevent payment HTTP APIs from starting. Internal payment routes are blocked at Nginx and require the existing separate internal token.
+
+Public API prefix: `/api/payments`. All routes require a live Bearer session; mutations use the shared origin/custom-header policy.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET / PUT | `/preferences` | Passenger's demo method, outcome and optimistic version |
+| GET | `/history?cursor=<payment UUID>` | Role/ownership-filtered activity, 20 items per page |
+| GET | `/rides/:rideId` | Participant's payment or pending delivery state |
+| GET | `/:id` | Owned payment details |
+| POST | `/:id/retry` | Verified passenger; `{version}` plus UUID idempotency header |
+| GET | `/:id/receipt` | Passenger-only receipt after simulated success |
+
+Both `/passenger/payments` and `/driver/payments` are responsive. Completed ride details also show collection status. A receipt is explicitly a simulation receipt, not an official Uber receipt or tax invoice. Frontend payments cannot expose internal credentials.
+
+### Fare model research and implementation
+
+Uber describes an **upfront rider price** using predicted trip time and distance, marketplace conditions and applicable extras. Its surge documentation describes geographic supply/demand imbalance. Its older India explainer also describes upfront fares using expected travel and nearby rider/driver activity. These sources describe the approach, not a universal current INR tariff or a reproducible private pricing algorithm. Driver compensation is separate from the rider price.
+
+Sources checked November 28, 2026:
+
+- [Uber Marketplace: upfront pricing](https://www.uber.com/us/en/marketplace/pricing/upfront-pricing/) — estimated trip inputs, marketplace factors and possible trip-change adjustments; US scope.
+- [Uber Marketplace: surge pricing](https://www.uber.com/us/en/marketplace/pricing/surge-pricing/) — local demand and available supply.
+- [Uber Marketplace: pricing](https://www.uber.com/us/en/marketplace/pricing/) — rider price and driver fare are different.
+- [Uber India: understanding upfront fares](https://www.uber.com/in/en/blog/understanding-upfront-fares-2/) — January 17, 2018 explainer, not a current rate card or tax source.
+
+Our implementation is **Uber-style upfront pricing with deterministic local surge**, version `upfront-demo-v2`. It is not Uber's private model or official city pricing. All coefficients below are project-owned demo assumptions:
+
+1. Route distance = Haversine straight-line distance × 1.3, rounded to 0.01 km. Predicted minutes = ceiling(distance / 24 km/h × 60 × configured traffic factor), minimum three minutes. There is no live traffic feed or road-routing service.
+2. Metered subtotal = INR 50 base + INR 12/km + INR 2/predicted minute.
+3. Nearby demand = currently searching rides within 10 km plus this proposed request. Supply = eligible available drivers returned by Driver Service for that pickup and passenger count. The bounded local scans from Ride/Driver Service apply; these are simulator signals, not Uber marketplace data.
+4. Demo multiplier: 1× when demand ≤ supply; 1.25× up to 2 requests/available driver; 1.5× up to 3; otherwise 2×. If supply is zero, keep 1× and expose no drivers rather than pretending a higher price creates availability. Thresholds and the 2× cap are our rules, not Uber's published surge formula. No personal characteristics influence pricing.
+5. Add the rounded demand adjustment to the metered subtotal, then enforce the INR 80 minimum. Add INR 10 booking fee and any configured toll/surcharge amounts. Demo tax is computed on that sum using the configured basis-point rate. Tolls, surcharge and tax default to zero; no live toll/tax data or statutory rate is claimed.
+6. Store the full breakdown, rates, demand/supply counts and pricing version in the five-minute quote. Booking requires accepting that quote. Completion and Payment Service use the stored amount even when supply, settings or pricing code later changes. Trip rerouting, extra stops, waiting penalties and post-trip repricing are outside the current ride feature.
+
+All money is integer paise and fractional adjustments round to the nearest paise. Example with no surge: a one-kilometre modeled trip and three predicted minutes has INR 68 metered subtotal, INR 12 minimum adjustment and INR 10 booking fee, total INR 90. The `SIM_FARE_*` variables in `.env.example` configure the demo tariff on the server. They never come from browser request bodies. A traffic factor of 10000 basis points means 1×; tax of zero means no simulated tax. Older `sim-v1` fare snapshots continue to render and collect at their original price.
+
+### Payment and fare checks
+
+Run `npm run build`, then `npm run test:fare` and `npm run test:payment`. Payment tests create an isolated temporary PostgreSQL database and synthetic Auth accounts, exercise a real Ride HTTP billing server, and delete those fixtures afterwards. Coverage includes amount integrity, legacy snapshots, concurrent duplicate delivery, declines/retries, receipts, roles, stale versions, idempotency, service outages, HTTP delivery retry, malformed event quarantine and pagination. No SMTP messages or real payments are sent.
+
+For the real Kafka consumer check, temporarily start only Kafka, set `$env:PAYMENT_TEST_KAFKA='true'` in the test terminal, run `npm run test:payment`, then remove that terminal variable and stop Kafka again. The check uses a unique disposable Kafka topic/group and the isolated test database, verifies consumer delivery and duplicate suppression, and removes its topic afterwards. Do not run multiple integration suites that mutate shared process configuration in one Node process.

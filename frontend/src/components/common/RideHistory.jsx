@@ -99,7 +99,8 @@ export default function RideHistory() {
         </Button>
       )}
       <p className="muted-caption">
-        All fares are simulated. No payment or earnings have been processed.
+        All fares and collections are simulated. No real money or driver payouts
+        are processed.
       </p>
     </>
   );

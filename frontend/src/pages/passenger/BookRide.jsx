@@ -217,6 +217,18 @@ export default function BookRide() {
                 </div>
                 <strong>{money(quote.fare.total)}</strong>
               </div>
+              {quote.fare.surgeMultiplier > 1 && (
+                <Notice type="info">
+                  Demand is higher nearby. This quote includes{" "}
+                  {quote.fare.surgeMultiplier}× demo surge pricing.
+                </Notice>
+              )}
+              {quote.fare.market?.availability === "no_drivers" && (
+                <Notice type="info">
+                  No available demo drivers are nearby right now. A request may
+                  not find a match.
+                </Notice>
+              )}
               <FareDetails fare={quote.fare} />
               <p className="quote-expiry">
                 <Clock3 size={15} />

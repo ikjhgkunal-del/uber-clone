@@ -1,31 +1,105 @@
 import { distanceKm } from "@uber-clone/shared/geo";
 import { ServiceError } from "@uber-clone/shared/errors";
 import type { QuoteInput } from "./ride.model.js";
-export function estimate(data: QuoteInput) {
+export interface Market {
+  demand: number;
+  supply: number;
+}
+export function loadTariff() {
+  const integer = (key: string, fallback: number, min = 0, max = 1000000) => {
+    const n = Number(process.env[key] ?? fallback);
+    if (!Number.isSafeInteger(n) || n < min || n > max)
+      throw new Error("Invalid fare setting: " + key);
+    return n;
+  };
+  return {
+    profile: "demo-inr-v2",
+    base: integer("SIM_FARE_BASE_PAISE", 5000),
+    perKm: integer("SIM_FARE_PER_KM_PAISE", 1200),
+    perMinute: integer("SIM_FARE_PER_MINUTE_PAISE", 200),
+    minimum: integer("SIM_FARE_MINIMUM_PAISE", 8000, 1),
+    bookingFee: integer("SIM_FARE_BOOKING_FEE_PAISE", 1000),
+    tolls: integer("SIM_FARE_TOLLS_PAISE", 0),
+    surcharge: integer("SIM_FARE_SURCHARGE_PAISE", 0),
+    taxBps: integer("SIM_FARE_TAX_BPS", 0, 0, 3000),
+    routeFactorBps: integer("SIM_FARE_ROUTE_FACTOR_BPS", 13000, 10000, 30000),
+    speedKmh: integer("SIM_FARE_SPEED_KMH", 24, 5, 120),
+    trafficBps: integer("SIM_FARE_TRAFFIC_BPS", 10000, 10000, 30000),
+  };
+}
+export function surgeBasisPoints({ demand, supply }: Market) {
+  if (
+    !Number.isSafeInteger(demand) ||
+    !Number.isSafeInteger(supply) ||
+    demand < 0 ||
+    supply < 0
+  )
+    throw new Error("Invalid market counts");
+  if (supply === 0 || demand <= supply) return 10000;
+  if (demand <= supply * 2) return 12500;
+  if (demand <= supply * 3) return 15000;
+  return 20000;
+}
+export function estimate(
+  data: QuoteInput,
+  market: Market = { demand: 1, supply: 1 },
+  rates = loadTariff(),
+) {
   const direct = distanceKm(data.pickup, data.destination);
   if (direct < 0.2 || direct > 100)
     throw new ServiceError(
       "Choose locations between 0.2 and 100 km apart for this simulator.",
       400,
     );
-  const km = Math.round(direct * 1.3 * 100) / 100;
-  const minutes = Math.max(3, Math.ceil((km / 24) * 60));
-  const base = 5000,
-    distance = Math.round(km * 1200),
-    time = minutes * 200,
+  const km = Math.round(((direct * rates.routeFactorBps) / 10000) * 100) / 100,
+    minutes = Math.max(
+      3,
+      Math.ceil(((km / rates.speedKmh) * 60 * rates.trafficBps) / 10000),
+    );
+  const base = rates.base,
+    distance = Math.round(km * rates.perKm),
+    time = minutes * rates.perMinute,
     subtotal = base + distance + time,
-    minimumAdjustment = Math.max(0, 8000 - subtotal);
+    surgeBps = surgeBasisPoints(market),
+    surgeAmount = Math.round((subtotal * (surgeBps - 10000)) / 10000),
+    minimumAdjustment = Math.max(0, rates.minimum - subtotal - surgeAmount),
+    beforeTax =
+      subtotal +
+      surgeAmount +
+      minimumAdjustment +
+      rates.bookingFee +
+      rates.tolls +
+      rates.surcharge,
+    tax = Math.round((beforeTax * rates.taxBps) / 10000),
+    total = beforeTax + tax;
+  if (!Number.isSafeInteger(total) || total > 2147483647)
+    throw new ServiceError(
+      "Fare configuration exceeds the supported amount.",
+      503,
+    );
   return {
     currency: "INR",
     base,
     distance,
     time,
     minimumAdjustment,
-    total: subtotal + minimumAdjustment,
+    surgeAmount,
+    surgeMultiplier: surgeBps / 10000,
+    bookingFee: rates.bookingFee,
+    tolls: rates.tolls,
+    surcharge: rates.surcharge,
+    tax,
+    total,
     distanceKm: km,
     durationMinutes: minutes,
-    pricingVersion: "sim-v1",
+    pricingVersion: "upfront-demo-v2",
+    rates,
+    market: {
+      ...market,
+      radiusKm: 10,
+      availability: market.supply > 0 ? "available" : "no_drivers",
+    },
     method:
-      "Straight-line distance × 1.3; simulated fixed fare, no payment charged.",
+      "Uber-style upfront pricing with local supply/demand; demo INR rates, approximate route/time and configured extras. Not an official Uber tariff.",
   };
 }

@@ -49,19 +49,38 @@ export function FareDetails({ fare }) {
         <span>Time · about {fare.durationMinutes} min</span>
         <span>{money(fare.time)}</span>
       </div>
+      {(fare.surgeAmount ?? 0) > 0 && (
+        <div>
+          <span>High demand · {fare.surgeMultiplier}×</span>
+          <span>{money(fare.surgeAmount)}</span>
+        </div>
+      )}
       {fare.minimumAdjustment > 0 && (
         <div>
           <span>Minimum fare adjustment</span>
           <span>{money(fare.minimumAdjustment)}</span>
         </div>
       )}
+      {[
+        ["bookingFee", "Booking fee"],
+        ["tolls", "Estimated tolls"],
+        ["surcharge", "Surcharges"],
+        ["tax", "Configured demo tax"],
+      ]
+        .filter(([key]) => (fare[key] ?? 0) > 0)
+        .map(([key, label]) => (
+          <div key={key}>
+            <span>{label}</span>
+            <span>{money(fare[key])}</span>
+          </div>
+        ))}
       <div className="fare-total">
         <strong>Simulated total</strong>
         <strong>{money(fare.total)}</strong>
       </div>
       <small>
-        Estimated distance and time. Fixed simulator fare; no payment is
-        charged.
+        Estimated distance and time. Upfront total includes the listed extras.
+        No real money is collected.
       </small>
     </div>
   );

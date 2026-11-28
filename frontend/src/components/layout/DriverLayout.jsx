@@ -9,6 +9,7 @@ import {
 import { NavLink, Outlet } from "react-router-dom";
 import {
   LayoutDashboard,
+  Wallet,
   Radio,
   History,
   UserRound,
@@ -36,6 +37,7 @@ const items = [
   ["/driver/requests", Radio, "Ride requests"],
   ["/driver/ride", Navigation, "Current ride"],
   ["/driver/history", History, "Ride history"],
+  ["/driver/payments", Wallet, "Trip payments"],
   ["/driver/profile", UserRound, "Driver details"],
   ["/driver/vehicles", CarFront, "Vehicles"],
   ["/driver/availability", Navigation, "Availability"],

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import {
   LayoutDashboard,
+  Wallet,
   CarFront,
   Navigation,
   History,
@@ -23,6 +24,7 @@ const items = [
   ["/passenger/book", CarFront, "Book a ride"],
   ["/passenger/ride", Navigation, "Current ride"],
   ["/passenger/history", History, "Ride history"],
+  ["/passenger/payments", Wallet, "Wallet & payments"],
   ["/passenger/profile", UserRound, "Personal details"],
   ["/passenger/places", MapPin, "Saved places"],
   ["/passenger/preferences", SlidersHorizontal, "Ride preferences"],

@@ -12,7 +12,9 @@
     "test:user": "npm run build --workspace=@uber-clone/shared && npm run build --workspace=@uber-clone/user-service && node --env-file=.env --test backend/user-service/tests/user.integration.mjs",
     "test:driver": "npm run build --workspace=@uber-clone/shared && npm run build --workspace=@uber-clone/driver-service && node --env-file=.env --test backend/driver-service/tests/driver.integration.mjs",
     "test:ride": "npm run build --workspace=@uber-clone/shared && npm run build --workspace=@uber-clone/ride-service && node --env-file=.env --test backend/ride-service/tests/ride.integration.mjs",
-    "test:ride:events": "npm run build --workspace=@uber-clone/shared && npm run build --workspace=@uber-clone/ride-service && node --env-file=.env --test backend/ride-service/tests/events.integration.mjs"
+    "test:ride:events": "npm run build --workspace=@uber-clone/shared && npm run build --workspace=@uber-clone/ride-service && node --env-file=.env --test backend/ride-service/tests/events.integration.mjs",
+    "test:payment": "npm run build --workspace=@uber-clone/shared && npm run build --workspace=@uber-clone/payment-service && node --env-file=.env --test backend/payment-service/tests/payment.integration.mjs",
+    "test:fare": "npm run build --workspace=@uber-clone/ride-service && node --test backend/ride-service/tests/fare.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",

@@ -1,26 +1,32 @@
-import cors from "@fastify/cors";
-import helmet from "@fastify/helmet";
-import Fastify from "fastify";
-
-const serviceName = process.env.SERVICE_NAME ?? "payment-service";
-const port = Number(process.env.PORT ?? 3005);
-const app = Fastify({ logger: true, trustProxy: true });
-
-await app.register(helmet);
-await app.register(cors, {
-  origin: process.env.CORS_ORIGIN?.split(",") ?? false,
-  credentials: true,
-});
-
-app.get("/", async () => ({ service: serviceName, status: "running" }));
-app.get("/health", async () => ({ service: serviceName, status: "ok" }));
-app.get("/ready", async () => ({ service: serviceName, status: "ready" }));
-
-await app.listen({ host: "0.0.0.0", port });
-app.log.info({ service: serviceName, port }, "service started");
-
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => {
-    void app.close();
+import { createServiceApp } from "@uber-clone/shared/http";
+import { runMigrations } from "@uber-clone/shared/migrate";
+import { pool } from "./payment.model.js";
+import { paymentRoutes, paymentInternalRoutes } from "./payment.routes.js";
+import { startConsumer } from "./payment.events.js";
+export async function buildApp() {
+  const app = await createServiceApp("payment-service", pool, async () => {
+    await pool.query("SELECT 1 FROM payments.payments LIMIT 1");
+    if (
+      !process.env.INTERNAL_SERVICE_TOKEN ||
+      process.env.INTERNAL_SERVICE_TOKEN.length < 32
+    )
+      throw new Error("Internal token required");
   });
+  await app.register(paymentInternalRoutes);
+  await app.register(paymentRoutes);
+  return app;
+}
+if (process.env.SERVICE_TEST_MODE !== "true") {
+  await runMigrations(pool, "payments");
+  const app = await buildApp();
+  const stop = startConsumer(app.log);
+  app.addHook("onClose", async () => {
+    await stop();
+    await pool.end();
+  });
+  await app.listen({ host: "0.0.0.0", port: Number(process.env.PORT ?? 3005) });
+  for (const signal of ["SIGINT", "SIGTERM"] as const)
+    process.once(signal, () => {
+      void app.close();
+    });
 }
