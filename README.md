@@ -269,7 +269,7 @@ The model is `upfront-demo-v2`: Uber-style upfront pricing with deterministic lo
 | Booking fee | INR 10 |
 | Tolls, surcharge and tax | Zero by default |
 
-Route distance is Haversine distance multiplied by 1.3. Duration uses an assumed 24 km/h, the configured traffic factor and a minimum of three minutes. There is no road-routing or live traffic provider.
+With a configured server Routes key, Ride Service requests Google driving distance and duration before calculating the quote. It uses `TRAFFIC_UNAWARE` routing, so this is a road-based estimate without live traffic. The browser cannot submit a distance, duration or fare. If server routing is not configured, the explicitly labeled demo estimate uses Haversine distance multiplied by 1.3, an assumed 24 km/h and the configured traffic factor. A configured Google provider failure returns an error instead of silently changing the pricing model.
 
 Demand counts searching rides within 10 km plus the proposed request. Supply counts eligible nearby candidates. Demand at or below supply uses 1x; up to twice supply uses 1.25x; up to three times supply uses 1.5x; higher demand uses 2x. With no available drivers, the estimate stays at 1x and reports no availability.
 
@@ -308,7 +308,7 @@ The paths below include the Nginx prefix. Protected routes use a Bearer access t
 | Auth | `/api/auth` | `POST /register`, `/login`, `/refresh`, `/logout`, `/forgot-password`, `/reset-password`, `/verify-email`, `/resend-verification`, `/change-password`; `GET /me`, `/config`, `/access/customer`, `/access/driver`, `/google/start`, `/google/callback` |
 | User | `/api/users` | `GET/PUT /me`; `GET/POST /me/places`; `PUT/DELETE /me/places/:id`; `GET/PUT /me/preferences` |
 | Driver | `/api/drivers` | `GET/PUT /me`; `GET/POST /me/vehicles`; `PUT/DELETE /me/vehicles/:id`; `POST /me/vehicles/:id/activate`; `GET/PUT /me/availability`; `POST /me/heartbeat`; `PUT /me/location` |
-| Ride | `/api/rides` | `POST /quotes`, `/`; `GET /active`, `/history`, `/offers`, `/:id`; `POST /offers/:id/decline`, `/:id/accept`, `/:id/arrive`, `/:id/start`, `/:id/complete`, `/:id/simulate`, `/:id/cancel` |
+| Ride | `/api/rides` | `POST /quotes`, `/`; `GET /maps/config`, `/active`, `/history`, `/offers`, `/:id`, `/:id/route`; `POST /offers/:id/decline`, `/:id/accept`, `/:id/arrive`, `/:id/start`, `/:id/complete`, `/:id/simulate`, `/:id/cancel` |
 | Payment | `/api/payments` | `GET/PUT /preferences`; `GET /history`, `/rides/:rideId`, `/:id`, `/:id/receipt`; `POST /:id/retry` |
 | Notification | `/api/notifications` | `GET /`, `/preferences`; `PUT /preferences`; `POST /:id/read`, `/read-all` |
 | Realtime | `/ws` | WebSocket connection with first-frame authentication |
@@ -339,6 +339,14 @@ Enable Maps JavaScript API, Places API (New) and Geocoding API in a Google Cloud
 The key is browser-visible by design. Ride Service returns only the browser key and map ID through authenticated `/api/rides/maps/config`; never use an unrestricted or server-secret key here. Frontend pages send only the origin as the cross-origin referrer so Google can validate website restrictions.
 
 Booking uses debounced Google Places suggestions, separate autocomplete session tokens, and minimal selected-place fields (address and location). Selecting a result sets its coordinates; typing a different address invalidates the old selection. Pin clicks can resolve an address through Geocoding. Manual coordinates remain available in the location dialog. Map instances stay mounted across quote countdowns, and resizing does not repeatedly reset the camera.
+
+For a road preview, also enable **Routes API** and add it to the browser key's API restrictions. The map requests a driving route after both stops are selected. It draws the road polyline and shows route distance/time; moving the demo driver does not request another route or reset the camera. With only a browser key, this is a preview and the fare remains explicitly labeled as a demo estimate.
+
+For **road-based fares**, create a separate server key restricted to Routes API and the server's public egress IP. Save it as `GOOGLE_ROUTES_API_KEY` in `.env`, then recreate Ride Service. Website restrictions apply to the browser key; do not remove them or reuse that key as an unrestricted server credential. `ROUTING_PROVIDER=auto` uses Google when the server key exists and demo calculations otherwise. `google` requires the server key at startup; `demo` disables server Routes calls. Neither the server key nor the provider's raw errors are returned to the browser.
+
+Routes requests have a six-second timeout, minimal response fields and bounded distance/duration. Quote requests are limited to thirty per minute per IP; authorized trip-route refreshes to twenty. Route geometry is not stored in PostgreSQL or browser storage. A quote returns its geometry once; viewing a saved trip fetches a fresh authorized route. The saved fare retains its pricing breakdown and source, and is not recalculated when a trip is reloaded. The simulated car still moves between coordinates; the map is not turn-by-turn navigation. Public `/privacy` and `/terms` pages describe the simulator and Google integrations.
+
+`npm run test:routing` checks the server adapter, safe provider failures and route-based fare inputs without Google credentials. For an explicit live browser-provider check, set `LIVE_MAPS_TEST=true` and run `node --env-file=.env scripts/check-maps.mjs`. This consumes provider allowance, creates a disposable local account, checks desktop/mobile route display and saves screenshots under ignored `.local/verification/`. It never books a ride. See Google's [Routes API reference](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRoutes), [Routes library](https://developers.google.com/maps/documentation/javascript/routes/get-a-route) and [API security guidance](https://developers.google.com/maps/api-security-best-practices).
 
 Free allowances vary by billing eligibility and API SKU; usage beyond them can be billed. Configure quotas and budget alerts in Google Cloud. Budget alerts alone do not stop charges. `BillingNotEnabledMapError` means billing is not active for the key’s project, even when the key is saved correctly. Maps/Places require a live provider check after billing activation; a successful application build does not verify provider authorization.
 
@@ -431,6 +439,7 @@ Playwright uses isolated passenger/driver browser contexts at 1440px and 390px, 
 | `npm run test:driver` | Driver/vehicle ownership, online leases, Redis recovery and simulated movement |
 | `npm run test:ride` | Quotes, matching, reservations, lifecycle, idempotency, ownership and failure recovery |
 | `npm run test:fare` | Fare totals, minimums, surge, configurable rates and invalid inputs |
+| `npm run test:routing` | Google road distance/time, minimal field masks, safe failures and server fare inputs |
 | `npm run test:payment` | Canonical amounts, duplicate delivery, declines/retries, receipts and ownership |
 | `npm run test:realtime` | WebSocket authentication, ownership, revocation, snapshots and recovery |
 | `npm run test:notification` | Inbox/read state, pagination, source replay, SMTP retries and opt-out |
@@ -455,7 +464,7 @@ The Kafka checks use isolated topics/groups and temporary databases. Stopping Ka
 
 ## Current limitations
 
-Trips, locations and payments are simulated. The map line is illustrative, without road routing or live traffic. Address search and reverse geocoding require the configured Google APIs and active billing. Google Maps is the map provider; Leaflet and the previous tile URL setting are no longer used.
+Trips, driver movement and payments are simulated. Google road previews work with the browser key when Routes API is enabled. Road-based fares additionally require the separate server Routes key; otherwise fares use labeled demo distance/time estimates. Routing does not use live traffic. Google Maps features require the configured APIs, key restrictions and active billing. Leaflet and the previous tile URL setting are no longer used.
 
 Matching uses a bounded Redis scan, and Realtime reads authorized snapshots per connection. Those choices suit this project; a larger deployment would need indexed geospatial matching and event-driven fan-out. Redis lease expiry can leave a driver visible briefly after a tab closes or a session is revoked.
 

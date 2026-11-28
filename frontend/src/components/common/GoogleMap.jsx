@@ -8,6 +8,7 @@ export default function GoogleMap({
   driver,
   onPick,
   compact = false,
+  route,
 }) {
   const element = useRef(null),
     instance = useRef(null),
@@ -87,6 +88,7 @@ export default function GoogleMap({
     pLng = pickup?.longitude,
     dLat = destination?.latitude,
     dLng = destination?.longitude;
+  const encodedPolyline = route?.encodedPolyline;
   useEffect(() => {
     if (!ready || !instance.current) return;
     const { map } = instance.current;
@@ -106,7 +108,7 @@ export default function GoogleMap({
       if (typeof o.setMap === "function") o.setMap(null);
       else o.map = null;
     });
-    const { map, maps, marker } = instance.current;
+    const { map, marker } = instance.current;
     const items = [];
     for (const [point, text, color] of [
       [pickup, "P", "#000"],
@@ -128,16 +130,6 @@ export default function GoogleMap({
         }),
       );
     }
-    if (pickup && destination)
-      items.push(
-        new maps.Polyline({
-          map,
-          path: [latLng(pickup), latLng(destination)],
-          strokeColor: "#111",
-          strokeOpacity: 0.65,
-          strokeWeight: 3,
-        }),
-      );
     overlays.current = items;
   }, [
     ready,
@@ -150,6 +142,38 @@ export default function GoogleMap({
     driver?.latitude,
     driver?.longitude,
   ]);
+  useEffect(() => {
+    if (!ready || !instance.current || !encodedPolyline) return;
+    let disposed = false,
+      line;
+    const { map, maps } = instance.current;
+    window.google.maps
+      .importLibrary("geometry")
+      .then(({ encoding }) => {
+        if (disposed) return;
+        const path = encoding.decodePath(encodedPolyline);
+        line = new maps.Polyline({
+          map,
+          path,
+          strokeColor: "#111",
+          strokeOpacity: 0.9,
+          strokeWeight: 5,
+        });
+        const bounds = new window.google.maps.LatLngBounds();
+        path.forEach((point) => bounds.extend(point));
+        map.fitBounds(bounds, 55);
+      })
+      .catch(() => {
+        if (!disposed)
+          setError(
+            "The driving route could not be displayed. Please reload the page.",
+          );
+      });
+    return () => {
+      disposed = true;
+      line?.setMap(null);
+    };
+  }, [ready, encodedPolyline]);
   return (
     <div className="google-map-wrap">
       <div

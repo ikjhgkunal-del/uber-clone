@@ -2,6 +2,7 @@ import { queueSamples } from "@uber-clone/shared/metrics";
 import { notificationSourceRoutes } from "./notification.routes.js";
 import { startPaymentDelivery } from "./payment.client.js";
 import { loadTariff } from "./fare.service.js";
+import { routingProvider } from "./routing.service.js";
 import { billingRoutes } from "./billing.routes.js";
 import { createServiceApp } from "@uber-clone/shared/http";
 import { runMigrations } from "@uber-clone/shared/migrate";
@@ -10,6 +11,7 @@ import { rideRoutes } from "./ride.routes.js";
 import { startWorker } from "./matching.service.js";
 export async function buildApp() {
   loadTariff();
+  routingProvider();
   const app = await createServiceApp(
     "ride-service",
     pool,

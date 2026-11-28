@@ -79,8 +79,10 @@ export function FareDetails({ fare }) {
         <strong>{money(fare.total)}</strong>
       </div>
       <small>
-        Estimated distance and time. Upfront total includes the listed extras.
-        No real money is collected.
+        {fare.routeSource === "google"
+          ? "Driving distance and time by Google Maps, without live traffic. "
+          : "Demo distance and time estimates, without road routing. "}
+        Upfront total includes the listed extras. No real money is collected.
       </small>
     </div>
   );

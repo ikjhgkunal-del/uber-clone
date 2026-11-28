@@ -289,12 +289,17 @@ export default function BookRide() {
               <div className="route-map map-placeholder">Loading map…</div>
             }
           >
-            <RouteMap pickup={pickup} destination={destination} />
+            <RouteMap
+              pickup={pickup}
+              destination={destination}
+              route={quote?.route}
+            />
           </Suspense>
           <p>
             Search for an address or use the pin buttons to choose on the map.
-            Fare estimates use straight-line distance × 1.3, rather than road
-            routing.
+            {quote?.fare.routeSource === "google"
+              ? " The fare uses the displayed driving route and estimated travel time, without live traffic."
+              : " Get a fare estimate to see the route when road routing is configured. Otherwise, demo distance and time estimates are used."}
           </p>
         </div>
       </div>

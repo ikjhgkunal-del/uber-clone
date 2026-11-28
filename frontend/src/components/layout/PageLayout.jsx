@@ -16,6 +16,9 @@ export default function PageLayout({ children }) {
       {children}
       <footer className="footer">
         <span>Independent student project</span>
+        <span>
+          <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link>
+        </span>
         <span>© {new Date().getFullYear()} Uber Clone</span>
       </footer>
     </>

@@ -6,6 +6,7 @@ import { distanceKm } from "@uber-clone/shared/geo";
 import { pool, rideColumns, terminal, type QuoteInput } from "./ride.model.js";
 import { estimate } from "./fare.service.js";
 import * as drivers from "./driver.client.js";
+import { roadRoute } from "./routing.service.js";
 export async function transaction<T>(action: (c: PoolClient) => Promise<T>) {
   const c = await pool.connect();
   try {
@@ -49,7 +50,11 @@ export function verified(user: Principal, role?: "customer" | "driver") {
 }
 export async function quote(user: Principal, data: QuoteInput) {
   verified(user, "customer");
-  const fare = estimate(data, await marketContext(data));
+  const [route, market] = await Promise.all([
+    roadRoute(data),
+    marketContext(data),
+  ]);
+  const fare = estimate(data, market, undefined, route);
   const r = await pool.query(
     'INSERT INTO rides.quotes(customer_id,pickup,destination,passengers,fare) VALUES($1,$2,$3,$4,$5) RETURNING id,pickup,destination,passengers,fare,expires_at AS "expiresAt"',
     [
@@ -63,7 +68,12 @@ export async function quote(user: Principal, data: QuoteInput) {
       JSON.stringify(fare),
     ],
   );
-  return r.rows[0];
+  // Route geometry is returned for this display, never persisted in ride history.
+  return { ...r.rows[0], route };
+}
+export async function routeForRide(user: Principal, id: string) {
+  const ride = await owned(user, id);
+  return roadRoute(ride);
 }
 async function passenger(user: Principal, authorization: string) {
   const base = process.env.USER_SERVICE_URL ?? "http://user-service:3002";

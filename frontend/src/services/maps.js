@@ -50,3 +50,25 @@ export async function reverseLocation(point) {
   });
   return results[0]?.formatted_address?.slice(0, 300) || "Dropped pin";
 }
+export async function drivingRoute(pickup, destination) {
+  await mapsReady();
+  const [{ Route }, { encoding }] = await Promise.all([
+    importLibrary("routes"),
+    importLibrary("geometry"),
+  ]);
+  const { routes } = await Route.computeRoutes({
+    origin: { lat: pickup.latitude, lng: pickup.longitude },
+    destination: { lat: destination.latitude, lng: destination.longitude },
+    travelMode: "DRIVING",
+    routingPreference: "TRAFFIC_UNAWARE",
+    fields: ["path", "distanceMeters", "durationMillis"],
+  });
+  const route = routes[0];
+  if (!route?.path?.length) throw new Error("No driving route available");
+  return {
+    source: "google",
+    encodedPolyline: encoding.encodePath(route.path),
+    distanceMeters: route.distanceMeters,
+    durationSeconds: route.durationMillis / 1000,
+  };
+}

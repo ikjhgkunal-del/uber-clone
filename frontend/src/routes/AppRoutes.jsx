@@ -1,4 +1,5 @@
 import Notifications from "../pages/notifications/Notifications";
+import Legal from "../pages/Legal";
 import Payments from "../pages/payments/Payments";
 import PaymentDetails from "../pages/payments/PaymentDetails";
 import Receipt from "../pages/payments/Receipt";
@@ -47,6 +48,8 @@ export default function AppRoutes() {
     <Routes>
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/privacy" element={<Legal privacy />} />
+      <Route path="/terms" element={<Legal />} />
       <Route path="/register" element={<Register />} />
       <Route
         path="/forgot-password"

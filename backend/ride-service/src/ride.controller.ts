@@ -12,7 +12,10 @@ export async function rideRoutes(app: FastifyInstance) {
   }));
   app.post<{ Body: QuoteInput }>(
     "/quotes",
-    { schema: { body: schema.quoteBody } },
+    {
+      schema: { body: schema.quoteBody },
+      config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+    },
     async (r, p) =>
       p.code(201).send({ quote: await service.quote(r.principal, r.body) }),
   );
@@ -52,6 +55,16 @@ export async function rideRoutes(app: FastifyInstance) {
     "/:id/accept",
     { schema: { params: schema.idParams } },
     async (r) => ({ ride: await service.accept(r.principal, r.params.id) }),
+  );
+  app.get<{ Params: { id: string } }>(
+    "/:id/route",
+    {
+      schema: { params: schema.idParams },
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+    },
+    async (r) => ({
+      route: await service.routeForRide(r.principal, r.params.id),
+    }),
   );
   app.get<{ Params: { id: string } }>(
     "/:id",

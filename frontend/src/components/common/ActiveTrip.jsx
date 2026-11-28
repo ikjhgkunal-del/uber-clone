@@ -127,7 +127,7 @@ export default function ActiveTrip({ onDriverChange }) {
                     ? "You’ve arrived. No real payment was charged."
                     : role === "driver"
                       ? "Move the demo car toward the next stop, then advance the trip."
-                      : "Your driver�s simulated location and trip status update automatically."}
+                      : "Your driver’s simulated location and trip status update automatically."}
           </p>
         </div>
         <span className={"ride-state " + ride.status}>
@@ -284,6 +284,8 @@ export default function ActiveTrip({ onDriverChange }) {
               pickup={ride.pickup}
               destination={ride.destination}
               driver={ride.driverLocation}
+              rideId={ride.id}
+              routeSource={ride.fare.routeSource}
             />
           </Suspense>
           {ride.locationUnavailable && (

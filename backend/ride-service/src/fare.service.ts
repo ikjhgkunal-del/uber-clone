@@ -1,6 +1,7 @@
 import { distanceKm } from "@uber-clone/shared/geo";
 import { ServiceError } from "@uber-clone/shared/errors";
 import type { QuoteInput } from "./ride.model.js";
+import { validateTrip, type RoadRoute } from "./routing.service.js";
 export interface Market {
   demand: number;
   supply: number;
@@ -44,18 +45,24 @@ export function estimate(
   data: QuoteInput,
   market: Market = { demand: 1, supply: 1 },
   rates = loadTariff(),
+  route: RoadRoute | null = null,
 ) {
+  validateTrip(data);
   const direct = distanceKm(data.pickup, data.destination);
   if (direct < 0.2 || direct > 100)
     throw new ServiceError(
       "Choose locations between 0.2 and 100 km apart for this simulator.",
       400,
     );
-  const km = Math.round(((direct * rates.routeFactorBps) / 10000) * 100) / 100,
-    minutes = Math.max(
-      3,
-      Math.ceil(((km / rates.speedKmh) * 60 * rates.trafficBps) / 10000),
-    );
+  const km = route
+      ? Math.round(route.distanceMeters / 10) / 100
+      : Math.round(((direct * rates.routeFactorBps) / 10000) * 100) / 100,
+    minutes = route
+      ? Math.max(1, Math.ceil(route.durationSeconds / 60))
+      : Math.max(
+          3,
+          Math.ceil(((km / rates.speedKmh) * 60 * rates.trafficBps) / 10000),
+        );
   const base = rates.base,
     distance = Math.round(km * rates.perKm),
     time = minutes * rates.perMinute,
@@ -93,13 +100,15 @@ export function estimate(
     distanceKm: km,
     durationMinutes: minutes,
     pricingVersion: "upfront-demo-v2",
+    routeSource: route ? "google" : "demo",
     rates,
     market: {
       ...market,
       radiusKm: 10,
       availability: market.supply > 0 ? "available" : "no_drivers",
     },
-    method:
-      "Uber-style upfront pricing with local supply/demand; demo INR rates, approximate route/time and configured extras. Not an official Uber tariff.",
+    method: route
+      ? "Uber-style upfront pricing with Google driving distance/time and demo INR rates. Traffic unaware; not an official Uber tariff."
+      : "Uber-style upfront pricing with local supply/demand; demo INR rates, approximate route/time and configured extras. Not an official Uber tariff.",
   };
 }

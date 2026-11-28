@@ -4,6 +4,7 @@ import { randomUUID, randomBytes, createHash } from "node:crypto";
 process.env.SERVICE_TEST_MODE = "true";
 process.env.AUTH_TEST_MODE = "true";
 process.env.RIDE_EVENTS_ENABLED = "false";
+process.env.ROUTING_PROVIDER = "demo";
 process.env.DATABASE_URL = process.env.DATABASE_URL.replace(
   "@postgres:",
   "@127.0.0.1:",
@@ -221,6 +222,56 @@ test("ride quotes, idempotency, matching, reservations, lifecycle, history and f
         (quote.fare.tax ?? 0),
     );
     assert.equal(quote.fare.currency, "INR");
+    assert.equal(quote.fare.routeSource, "demo");
+    assert.equal(quote.route, null);
+    const originalFetch = globalThis.fetch,
+      oldRoutesKey = process.env.GOOGLE_ROUTES_API_KEY;
+    try {
+      process.env.ROUTING_PROVIDER = "google";
+      process.env.GOOGLE_ROUTES_API_KEY = "integration-only-server-key";
+      globalThis.fetch = (url, options) =>
+        String(url).startsWith("https://routes.googleapis.com/")
+          ? Promise.resolve(
+              Response.json({
+                routes: [
+                  {
+                    distanceMeters: 4512,
+                    duration: "629s",
+                    polyline: {
+                      encodedPolyline: "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+                    },
+                  },
+                ],
+              }),
+            )
+          : originalFetch(url, options);
+      const routed = await req(a, "/quotes", input);
+      assert.equal(routed.statusCode, 201, routed.body);
+      const road = routed.json().quote;
+      assert.equal(road.fare.routeSource, "google");
+      assert.equal(road.fare.distanceKm, 4.51);
+      assert.equal(road.fare.durationMinutes, 11);
+      assert.ok(road.route.encodedPolyline);
+      const stored = (
+        await pool.query("SELECT fare FROM rides.quotes WHERE id=$1", [road.id])
+      ).rows[0].fare;
+      assert.ok(!JSON.stringify(stored).includes("encodedPolyline"));
+      assert.ok(!routed.body.includes("integration-only-server-key"));
+      globalThis.fetch = (url, options) =>
+        String(url).startsWith("https://routes.googleapis.com/")
+          ? Promise.resolve(
+              new Response("private provider details", { status: 403 }),
+            )
+          : originalFetch(url, options);
+      const unavailable = await req(a, "/quotes", input);
+      assert.equal(unavailable.statusCode, 503);
+      assert.ok(!unavailable.body.includes("private provider details"));
+    } finally {
+      globalThis.fetch = originalFetch;
+      process.env.ROUTING_PROVIDER = "demo";
+      if (oldRoutesKey === undefined) delete process.env.GOOGLE_ROUTES_API_KEY;
+      else process.env.GOOGLE_ROUTES_API_KEY = oldRoutesKey;
+    }
     assert.equal(
       (
         await req(b, "/", { quoteId: quote.id }, "POST", {
@@ -241,6 +292,9 @@ test("ride quotes, idempotency, matching, reservations, lifecycle, history and f
       concurrent.map((r) => r.body).join(" "),
     );
     let ride = concurrent[0].json().ride;
+    assert.equal((await req(null, '/' + ride.id + '/route')).statusCode, 401);
+    assert.equal((await req(b, '/' + ride.id + '/route')).statusCode, 404);
+    assert.equal((await req(a, '/' + ride.id + '/route')).json().route, null);
     assert.equal(ride.id, concurrent[1].json().ride.id);
     assert.equal((await req(a, "/active")).json().ride.id, ride.id);
     assert.equal((await req(b, "/" + ride.id)).statusCode, 404);

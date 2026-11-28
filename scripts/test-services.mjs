@@ -7,6 +7,7 @@ const suites = [
   "backend/user-service/tests/user.integration.mjs",
   "backend/driver-service/tests/driver.integration.mjs",
   "backend/ride-service/tests/fare.test.mjs",
+  "backend/ride-service/tests/routing.test.mjs",
   "backend/ride-service/tests/ride.integration.mjs",
   "backend/payment-service/tests/payment.integration.mjs",
   "backend/realtime-service/tests/realtime.integration.mjs",
@@ -23,7 +24,11 @@ for (const suite of suites) {
       ...(suite.endsWith("gateway.mjs") ? [] : ["--test"]),
       suite,
     ],
-    { stdio: "inherit", timeout: 180000 },
+    {
+      stdio: "inherit",
+      timeout: 180000,
+      env: { ...process.env, ROUTING_PROVIDER: "demo" },
+    },
   );
   if (result.error || result.status !== 0) process.exit(result.status || 1);
 }
