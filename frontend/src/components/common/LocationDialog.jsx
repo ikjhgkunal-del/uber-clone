@@ -1,88 +1,119 @@
-import { lazy, Suspense, useState } from "react";
-import { MapPin, Navigation } from "lucide-react";
+import { lazy, Suspense, useRef, useState } from "react";
+import { Navigation } from "lucide-react";
 import Modal from "./Modal";
 import Input from "./Input";
 import Button from "./Button";
+import LocationSearch from "./LocationSearch";
+import { reverseLocation } from "../../services/maps";
 const MapPicker = lazy(() => import("./MapPicker"));
 export default function LocationDialog({ location, title, onClose, onSave }) {
-  const [draft, setDraft] = useState(location);
+  const [point, setPoint] = useState(location ?? null),
+    [pinStatus, setPinStatus] = useState(""),
+    revision = useRef(0);
+  function choose(value) {
+    revision.current++;
+    setPoint(value);
+    setPinStatus("");
+  }
+  async function pin(p) {
+    const version = ++revision.current;
+    setPoint({ ...p, label: "Dropped pin" });
+    setPinStatus("Finding the address...");
+    try {
+      const label = await reverseLocation(p);
+      if (version === revision.current) {
+        setPoint({ ...p, label });
+        setPinStatus("");
+      }
+    } catch {
+      if (version === revision.current)
+        setPinStatus("Pin selected. Its address could not be looked up.");
+    }
+  }
+  function coordinate(name, text) {
+    revision.current++;
+    setPinStatus("");
+    setPoint((old) => ({ ...old, label: "Custom location", [name]: text }));
+  }
   const valid =
-    draft.latitude !== "" &&
-    draft.longitude !== "" &&
-    Number.isFinite(Number(draft.latitude)) &&
-    Number.isFinite(Number(draft.longitude)) &&
-    Math.abs(Number(draft.latitude)) <= 90 &&
-    Math.abs(Number(draft.longitude)) <= 180;
-  const point = valid
-    ? { latitude: Number(draft.latitude), longitude: Number(draft.longitude) }
-    : null;
+    point &&
+    point.latitude !== "" &&
+    point.latitude != null &&
+    point.longitude !== "" &&
+    point.longitude != null &&
+    Number.isFinite(Number(point.latitude)) &&
+    Number.isFinite(Number(point.longitude)) &&
+    Math.abs(Number(point.latitude)) <= 90 &&
+    Math.abs(Number(point.longitude)) <= 180;
   return (
     <Modal
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) {
+          revision.current++;
+          onClose();
+        }
       }}
       title={title}
-      description="Enter a place name and choose its matching point. Addresses are not automatically geocoded."
+      description="Search an address, select a suggestion, or place a pin on the map."
     >
       <form
         onSubmit={(e) => {
           e.preventDefault();
           if (valid) {
-            onSave({ ...point, label: draft.label.trim() });
+            revision.current++;
+            onSave({
+              ...point,
+              latitude: Number(point.latitude),
+              longitude: Number(point.longitude),
+            });
             onClose();
           }
         }}
       >
-        <Input
+        <LocationSearch
           label="Place name or address"
-          required
-          minLength={3}
-          maxLength={300}
-          icon={MapPin}
-          value={draft.label}
-          onChange={(e) => setDraft({ ...draft, label: e.target.value })}
+          value={point}
+          onChange={choose}
+          near={location}
         />
         <Suspense
           fallback={
-            <div className="place-map map-placeholder">Loading map…</div>
+            <div className="place-map map-placeholder">Loading map...</div>
           }
         >
-          <MapPicker
-            value={point}
-            onChange={(p) =>
-              setDraft({
-                ...draft,
-                latitude: Number(p.latitude.toFixed(6)),
-                longitude: Number(p.longitude.toFixed(6)),
-              })
-            }
-          />
+          <MapPicker value={valid ? point : null} onChange={pin} />
         </Suspense>
-        <div className="two-fields">
-          <Input
-            label="Latitude"
-            icon={Navigation}
-            type="number"
-            min={-90}
-            max={90}
-            step="any"
-            required
-            value={draft.latitude}
-            onChange={(e) => setDraft({ ...draft, latitude: e.target.value })}
-          />
-          <Input
-            label="Longitude"
-            icon={Navigation}
-            type="number"
-            min={-180}
-            max={180}
-            step="any"
-            required
-            value={draft.longitude}
-            onChange={(e) => setDraft({ ...draft, longitude: e.target.value })}
-          />
-        </div>
+        {pinStatus && (
+          <p role="status" className="muted-caption">
+            {pinStatus}
+          </p>
+        )}
+        <details className="location-coordinates">
+          <summary>Enter coordinates manually</summary>
+          <div className="two-fields">
+            <Input
+              label="Latitude"
+              icon={Navigation}
+              type="number"
+              min={-90}
+              max={90}
+              step="any"
+              value={point?.latitude ?? ""}
+              onChange={(e) => coordinate("latitude", e.target.value)}
+            />
+            <Input
+              label="Longitude"
+              icon={Navigation}
+              type="number"
+              min={-180}
+              max={180}
+              step="any"
+              value={point?.longitude ?? ""}
+              onChange={(e) => coordinate("longitude", e.target.value)}
+            />
+          </div>
+        </details>
         <Button disabled={!valid}>Use this location</Button>
       </form>
     </Modal>

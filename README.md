@@ -41,7 +41,7 @@ The website supports mobile, tablet and desktop layouts. `customer` is the backe
 | Area | Tools |
 | --- | --- |
 | Frontend | React, Vite, React Router, Lucide React, Radix Dialog |
-| Maps | React Leaflet, Leaflet, OpenStreetMap tiles |
+| Maps | Google Maps JavaScript API, Places API (New), Geocoding API, official Google Maps loader |
 | Backend | Node.js, TypeScript, Fastify |
 | Database | PostgreSQL |
 | Availability and location cache | Redis |
@@ -214,7 +214,7 @@ Open [http://localhost:5173](http://localhost:5173). Vite proxies `/api` and `/w
 1. Start the default stack and Payment Service.
 2. Register a driver and verify the email. Complete the driver details, add a vehicle and go online at a demo location.
 3. In a separate browser profile, register and verify a passenger. Separate profiles avoid sharing the refresh cookie between accounts.
-4. Request a ride with a pickup near the online driver. Use map pins or coordinates; typing an address does not geocode it.
+4. Request a ride with a pickup near the online driver. Search the pickup and destination and select a Google Places suggestion, or choose a map pin. Edited text clears the old coordinates until a result or pin is selected.
 5. Accept the offer as the driver. Use **Move demo car**, then mark arrival, start the trip, move toward the destination and complete it.
 6. Check ride history, the simulated payment, the passenger receipt and notifications in both accounts.
 
@@ -332,6 +332,16 @@ Internal APIs use a separate `INTERNAL_SERVICE_TOKEN` in `X-Service-Token`. Ngin
 
 ## Optional integrations
 
+### Google Maps and address search
+
+Enable Maps JavaScript API, Places API (New) and Geocoding API in a Google Cloud project with active billing. Create a separate browser key restricted to those APIs and to `http://localhost:8080/*` and `http://localhost:5173/*`. Save it as `GOOGLE_MAPS_BROWSER_KEY` in the ignored root `.env`, then run `docker compose up -d --no-deps --build ride-service frontend`. Set `GOOGLE_MAPS_MAP_ID` to your own JavaScript map ID before deployment; development defaults to `DEMO_MAP_ID`.
+
+The key is browser-visible by design. Ride Service returns only the browser key and map ID through authenticated `/api/rides/maps/config`; never use an unrestricted or server-secret key here. Frontend pages send only the origin as the cross-origin referrer so Google can validate website restrictions.
+
+Booking uses debounced Google Places suggestions, separate autocomplete session tokens, and minimal selected-place fields (address and location). Selecting a result sets its coordinates; typing a different address invalidates the old selection. Pin clicks can resolve an address through Geocoding. Manual coordinates remain available in the location dialog. Map instances stay mounted across quote countdowns, and resizing does not repeatedly reset the camera.
+
+Free allowances vary by billing eligibility and API SKU; usage beyond them can be billed. Configure quotas and budget alerts in Google Cloud. Budget alerts alone do not stop charges. `BillingNotEnabledMapError` means billing is not active for the key’s project, even when the key is saved correctly. Maps/Places require a live provider check after billing activation; a successful application build does not verify provider authorization.
+
 ### Google sign-in
 
 1. Create/select a project in [Google Cloud Console](https://console.cloud.google.com/) and configure the OAuth consent screen for this project.
@@ -434,13 +444,13 @@ The Kafka checks use isolated topics/groups and temporary databases. Stopping Ka
 
 ## Current limitations
 
-Trips, locations and payments are simulated. The map line is illustrative, without geocoding, road routing or live traffic. OpenStreetMap attribution is displayed; a different compatible tile provider can be selected through `VITE_MAP_TILE_URL`. A deployed app must follow its tile provider's terms and capacity limits.
+Trips, locations and payments are simulated. The map line is illustrative, without road routing or live traffic. Address search and reverse geocoding require the configured Google APIs and active billing. Google Maps is the map provider; Leaflet and the previous tile URL setting are no longer used.
 
 Matching uses a bounded Redis scan, and Realtime reads authorized snapshots per connection. Those choices suit this project; a larger deployment would need indexed geospatial matching and event-driven fan-out. Redis lease expiry can leave a driver visible briefly after a tab closes or a session is revoked.
 
 The local services share one PostgreSQL instance/user, although schema ownership is separated in code. Cloud deployment, HTTPS certificates, separate production database roles, CI/CD, backups/restore checks and deployment-scale load testing remain to be done. A public deployment also needs `COOKIE_SECURE=true`, matching origin/OAuth URLs, service identity/TLS and a configured mail provider.
 
-The frontend uses Lucide for UI icons, Radix for dialogs and Leaflet for maps. The Uber wordmark asset comes from Simple Icons; brand marks are kept separate from interface icons. The project follows the public Uber layout while keeping its student-simulator identity visible.
+The frontend uses Lucide for UI icons, Radix for dialogs and the official Google Maps loader for maps. The Uber wordmark asset comes from Simple Icons; brand marks are kept separate from interface icons. The project follows the public Uber layout while keeping its student-simulator identity visible.
 
 ## Development workflow
 

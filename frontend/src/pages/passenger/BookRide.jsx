@@ -1,3 +1,4 @@
+import LocationSearch from "../../components/common/LocationSearch";
 import {
   lazy,
   Suspense,
@@ -13,7 +14,6 @@ import {
   ArrowDownUp,
   CarFront,
   Users,
-  ChevronRight,
   Clock3,
   ShieldCheck,
 } from "lucide-react";
@@ -71,6 +71,12 @@ export default function BookRide() {
   const expired = quote && Date.parse(quote.expiresAt) <= now;
   async function estimate(e) {
     e.preventDefault();
+    if (!pickup || !destination) {
+      setError(
+        "Select a matching pickup and destination before estimating the fare.",
+      );
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -122,30 +128,47 @@ export default function BookRide() {
         <div>
           <form className="booking-form" onSubmit={estimate}>
             <div className="booking-points">
-              {[
-                ["pickup", pickup, MapPin, "Pickup location"],
-                ["destination", destination, Square, "Destination"],
-              ].map(([name, point, Icon, label]) => (
+              <div className="booking-search-row">
+                <LocationSearch
+                  label="Pickup location"
+                  value={pickup}
+                  onChange={setPickup}
+                  near={destination}
+                  disabled={busy}
+                />
                 <button
                   type="button"
-                  className="location-button"
-                  key={name}
+                  className="icon-button location-map-button"
+                  aria-label="Choose pickup on map"
                   disabled={busy}
-                  onClick={() => setEditing(name)}
+                  onClick={() => setEditing("pickup")}
                 >
-                  <Icon size={19} />
-                  <span>
-                    <small>{label}</small>
-                    <strong>{point.label}</strong>
-                  </span>
-                  <ChevronRight size={17} />
+                  <MapPin size={19} />
                 </button>
-              ))}
+              </div>
+              <div className="booking-search-row">
+                <LocationSearch
+                  label="Destination"
+                  value={destination}
+                  onChange={setDestination}
+                  near={pickup}
+                  disabled={busy}
+                />
+                <button
+                  type="button"
+                  className="icon-button location-map-button"
+                  aria-label="Choose destination on map"
+                  disabled={busy}
+                  onClick={() => setEditing("destination")}
+                >
+                  <Square size={19} />
+                </button>
+              </div>
               <button
                 className="swap-button icon-button"
                 type="button"
                 aria-label="Swap pickup and destination"
-                disabled={busy}
+                disabled={busy || !pickup || !destination}
                 onClick={() => {
                   setPickup(destination);
                   setDestination(pickup);
@@ -199,7 +222,12 @@ export default function BookRide() {
             {error && <Notice>{error}</Notice>}
             <Button
               busy={busy}
-              disabled={!profile.emailVerified || Boolean(active.data?.ride)}
+              disabled={
+                !profile.emailVerified ||
+                !pickup ||
+                !destination ||
+                Boolean(active.data?.ride)
+              }
             >
               Get fare estimate
             </Button>
@@ -264,8 +292,9 @@ export default function BookRide() {
             <RouteMap pickup={pickup} destination={destination} />
           </Suspense>
           <p>
-            Pick locations on the map using the location fields. Fare estimates
-            use straight-line distance × 1.3, rather than road routing.
+            Search for an address or use the pin buttons to choose on the map.
+            Fare estimates use straight-line distance × 1.3, rather than road
+            routing.
           </p>
         </div>
       </div>

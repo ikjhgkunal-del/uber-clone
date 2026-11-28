@@ -5,6 +5,11 @@ import * as service from "./ride.service.js";
 import type { QuoteInput } from "./ride.model.js";
 export async function rideRoutes(app: FastifyInstance) {
   app.addHook("preHandler", requireIdentity());
+  // This restricted browser key is intentionally returned to signed-in web clients.
+  app.get("/maps/config", async () => ({
+    browserKey: process.env.GOOGLE_MAPS_BROWSER_KEY ?? "",
+    mapId: process.env.GOOGLE_MAPS_MAP_ID ?? "DEMO_MAP_ID",
+  }));
   app.post<{ Body: QuoteInput }>(
     "/quotes",
     { schema: { body: schema.quoteBody } },
@@ -18,16 +23,14 @@ export async function rideRoutes(app: FastifyInstance) {
     "/",
     { schema: { body: schema.bookingBody, headers: schema.bookingHeaders } },
     async (r, p) =>
-      p
-        .code(201)
-        .send({
-          ride: await service.book(
-            r.principal,
-            r.body.quoteId,
-            r.headers["idempotency-key"],
-            r.headers.authorization!,
-          ),
-        }),
+      p.code(201).send({
+        ride: await service.book(
+          r.principal,
+          r.body.quoteId,
+          r.headers["idempotency-key"],
+          r.headers.authorization!,
+        ),
+      }),
   );
   app.get("/active", async (r) => ({
     ride: await service.active(r.principal),

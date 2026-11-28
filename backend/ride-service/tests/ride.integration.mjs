@@ -165,6 +165,18 @@ test("ride quotes, idempotency, matching, reservations, lifecycle, history and f
       d = await driver(),
       otherDriver = await driver();
     assert.equal((await req(null, "/active")).statusCode, 401);
+    assert.equal((await req(null, "/maps/config")).statusCode, 401);
+    const mapsConfig = await req(a, "/maps/config");
+    assert.equal(mapsConfig.statusCode, 200);
+    assert.equal(mapsConfig.headers["cache-control"], "no-store");
+    assert.deepEqual(Object.keys(mapsConfig.json()).sort(), [
+      "browserKey",
+      "mapId",
+    ]);
+    assert.ok(
+      mapsConfig.json().browserKey ===
+        (process.env.GOOGLE_MAPS_BROWSER_KEY ?? ""),
+    );
     assert.equal((await req(unverified, "/quotes", input)).statusCode, 403);
     assert.equal((await req(d, "/quotes", input)).statusCode, 403);
     assert.equal(
@@ -201,7 +213,12 @@ test("ride quotes, idempotency, matching, reservations, lifecycle, history and f
       quote.fare.base +
         quote.fare.distance +
         quote.fare.time +
-        quote.fare.minimumAdjustment + (quote.fare.surgeAmount??0) + (quote.fare.bookingFee??0) + (quote.fare.tolls??0) + (quote.fare.surcharge??0) + (quote.fare.tax??0),
+        quote.fare.minimumAdjustment +
+        (quote.fare.surgeAmount ?? 0) +
+        (quote.fare.bookingFee ?? 0) +
+        (quote.fare.tolls ?? 0) +
+        (quote.fare.surcharge ?? 0) +
+        (quote.fare.tax ?? 0),
     );
     assert.equal(quote.fare.currency, "INR");
     assert.equal(
