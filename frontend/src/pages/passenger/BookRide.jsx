@@ -299,7 +299,7 @@ export default function BookRide() {
             Search for an address or use the pin buttons to choose on the map.
             {quote?.fare.routeSource === "google"
               ? " The fare uses the displayed driving route and estimated travel time, without live traffic."
-              : " Get a fare estimate to see the route when road routing is configured. Otherwise, demo distance and time estimates are used."}
+              : " Google driving routes are previews. Demo fares use approximate distance and time."}
           </p>
         </div>
       </div>

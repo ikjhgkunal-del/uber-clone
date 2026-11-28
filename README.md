@@ -461,6 +461,8 @@ Playwright uses isolated passenger/driver browser contexts at 1440px and 390px, 
 
 Tests use disposable local fixtures and clean them up. Auth tests send only to local Mailpit; notification email tests use a loopback test SMTP server. Live Google sign-in requires credentials and manual interaction. Do not combine integration suites that change process configuration into one Node process.
 
+The service suite also interrupts only its own idle PostgreSQL connection and verifies that the next query reconnects. Service pools handle idle disconnect events without logging connection strings. Temporary database cleanup waits for connections to close instead of forcefully terminating them.
+
 For the optional real-broker checks, start Kafka and wait for it to become healthy:
 
 ```powershell

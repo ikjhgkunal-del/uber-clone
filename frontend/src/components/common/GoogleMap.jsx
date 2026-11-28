@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MapPin } from "lucide-react";
 import { mapsReady } from "../../services/maps";
-const latLng = (p) => ({ lat: p.latitude, lng: p.longitude });
+const latLng = (p) => ({ lat: Number(p.latitude), lng: Number(p.longitude) });
 export default function GoogleMap({
   pickup,
   destination,

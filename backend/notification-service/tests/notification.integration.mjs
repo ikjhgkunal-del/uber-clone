@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import http from "node:http";
 import net from "node:net";
 import pg from "pg";
+import { dropTestDatabase } from "../../../tests/integration/database.mjs";
 process.env.SERVICE_TEST_MODE = "true";
 process.env.NOTIFICATION_EMAIL_ENABLED = "false";
 const original = new URL(
@@ -416,7 +417,7 @@ await test(
       auth.closeAllConnections();
       await new Promise((r) => auth.close(r));
       await new Promise((r) => smtp.close(r));
-      await admin.query('DROP DATABASE "' + database + '" WITH (FORCE)');
+      await dropTestDatabase(admin, database);
       await admin.end();
     }
   },

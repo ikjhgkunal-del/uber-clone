@@ -86,6 +86,8 @@ test("Google driving route: minimal fields, timeout, canonical fare and safe fai
       (e) => e.statusCode === 422,
     );
     for (const body of [
+      null,
+      { routes: [null] },
       {},
       { routes: [{}] },
       {

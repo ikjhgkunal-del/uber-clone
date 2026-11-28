@@ -13,12 +13,18 @@ function RouteMap(props) {
     if (props.rideId && props.routeSource === "google")
       api("/rides/" + props.rideId + "/route")
         .then((result) => {
-          if (active) setLoaded(result.route);
+          if (active) {
+            setLoaded(result.route);
+            if (!result.route)
+              setError(
+                "Driving route unavailable. Showing the selected stops.",
+              );
+          }
         })
         .catch(() => {
           if (active)
             setError(
-              "Road route unavailable. Your trip status is still updating.",
+              "Road route unavailable. Your trip details remain available.",
             );
         });
     return () => {
@@ -29,11 +35,12 @@ function RouteMap(props) {
     pLng = props.pickup?.longitude,
     dLat = props.destination?.latitude,
     dLng = props.destination?.longitude;
+  const hasServerRoute = Boolean(props.route);
   useEffect(() => {
     let active = true;
     setPreview(null);
     if (
-      props.route ||
+      hasServerRoute ||
       props.routeSource === "google" ||
       pLat == null ||
       dLat == null
@@ -53,7 +60,7 @@ function RouteMap(props) {
       active = false;
       clearTimeout(timer);
     };
-  }, [pLat, pLng, dLat, dLng, props.route, props.routeSource]);
+  }, [pLat, pLng, dLat, dLng, hasServerRoute, props.routeSource]);
   const route = props.route || loaded || preview;
   return (
     <div className="route-map-wrap">

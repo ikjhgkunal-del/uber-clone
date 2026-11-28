@@ -42,11 +42,17 @@ export function FareDetails({ fare }) {
         <span>{money(fare.base)}</span>
       </div>
       <div>
-        <span>Distance · {fare.distanceKm} km</span>
+        <span>
+          {fare.routeSource === "google" ? "Driving distance" : "Demo distance"}{" "}
+          · {fare.distanceKm} km
+        </span>
         <span>{money(fare.distance)}</span>
       </div>
       <div>
-        <span>Time · about {fare.durationMinutes} min</span>
+        <span>
+          {fare.routeSource === "google" ? "Travel time" : "Demo time"} · about{" "}
+          {fare.durationMinutes} min
+        </span>
         <span>{money(fare.time)}</span>
       </div>
       {(fare.surgeAmount ?? 0) > 0 && (

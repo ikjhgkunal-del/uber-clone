@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import pg from "pg";
+import { dropTestDatabase } from "../../../tests/integration/database.mjs";
 process.env.SERVICE_TEST_MODE = "true";
 process.env.AUTH_TEST_MODE = "true";
 process.env.PAYMENT_EVENTS_ENABLED = "false";
@@ -635,7 +636,7 @@ test(
       await admin.query("DELETE FROM auth.users WHERE id=ANY($1::uuid[])", [
         fixtures,
       ]);
-      await admin.query('DROP DATABASE "' + database + '" WITH (FORCE)');
+      await dropTestDatabase(admin, database);
       await admin.end();
     }
   },

@@ -13,6 +13,7 @@ const suites = [
   "backend/realtime-service/tests/realtime.integration.mjs",
   "backend/notification-service/tests/notification.integration.mjs",
   "backend/shared/tests/metrics.test.mjs",
+  "backend/shared/tests/database.test.mjs",
   "tests/e2e/journey.gateway.mjs",
 ];
 for (const suite of suites) {

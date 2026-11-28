@@ -84,7 +84,7 @@ export async function roadRoute(
       503,
     );
   }
-  if (!Array.isArray(body.routes))
+  if (!Array.isArray(body?.routes))
     throw new ServiceError(
       "Road routing returned an invalid response. Please try again.",
       503,
@@ -95,6 +95,11 @@ export async function roadRoute(
       422,
     );
   const route = body.routes[0];
+  if (!route || typeof route !== "object")
+    throw new ServiceError(
+      "Road routing returned an invalid response. Please try again.",
+      503,
+    );
   const durationSeconds =
     typeof route.duration === "string" &&
     /^\d+(?:\.\d{1,9})?s$/.test(route.duration)

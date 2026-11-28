@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
+import { dropTestDatabase } from "../../../tests/integration/database.mjs";
 import { Kafka, logLevel } from "kafkajs";
 process.env.SERVICE_TEST_MODE = "true";
 process.env.RIDE_EVENTS_ENABLED = "true";
@@ -134,7 +135,7 @@ test(
       await admin.deleteTopics({ topics: [topic] }).catch(() => {});
       await admin.disconnect().catch(() => {});
       await pool.end();
-      await administrator.query('DROP DATABASE "' + dbName + '" WITH (FORCE)');
+      await dropTestDatabase(administrator, dbName);
       await administrator.end();
     }
   },
