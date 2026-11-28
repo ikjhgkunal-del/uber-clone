@@ -1,3 +1,4 @@
+import { subscribeRide } from "../../services/socket";
 import PaymentStatus from "./PaymentStatus";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -23,12 +24,22 @@ export default function ActiveTrip({ onDriverChange }) {
     { session } = useAuth();
   const role = session.user.role === "driver" ? "driver" : "passenger";
   const load = useCallback(() => (id ? getRide(id) : getActiveRide()), [id]);
-  const { data, error, loading, refresh } = usePolling(
+  const { data, error, loading, refresh, receive } = usePolling(
     load,
     3000,
     (result) => !ended.includes(result?.ride?.status),
   );
   const ride = data?.ride;
+  const [liveStatus, setLiveStatus] = useState("connecting");
+  useEffect(
+    () =>
+      subscribeRide({
+        rideId: id,
+        onSnapshot: (snapshot) => receive(snapshot.trip),
+        onStatus: setLiveStatus,
+      }),
+    [id, receive],
+  );
   const [busy, setBusy] = useState(false),
     [actionError, setActionError] = useState(""),
     [message, setMessage] = useState(""),
@@ -124,6 +135,11 @@ export default function ActiveTrip({ onDriverChange }) {
           {statusLabel[ride.status]}
         </span>
       </div>
+      <p className="eyebrow" role="status">
+        {liveStatus === "live"
+          ? "Live updates connected"
+          : "Checking for updates automatically"}
+      </p>
       {error && (
         <Notice>{error} Displaying the last received ride state.</Notice>
       )}

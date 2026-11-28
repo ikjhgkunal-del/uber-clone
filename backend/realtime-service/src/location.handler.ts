@@ -1,1 +1,3 @@
-// TODO: Validate driver location frames and forward updates to Driver Service.
+// Locations arrive inside the authorized ride snapshot. Clients cannot publish
+// location changes here; Driver Service remains the sole location write authority.
+export {};

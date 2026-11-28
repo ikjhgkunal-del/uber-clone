@@ -1,3 +1,4 @@
+import { subscribeRide } from "../../services/socket";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Radio, Clock3, Users, Navigation } from "lucide-react";
@@ -19,7 +20,20 @@ export default function RideRequests() {
     const [a, o] = await Promise.all([getActiveRide(), getRideOffers()]);
     return { ride: a.ride, offers: o.offers };
   }, []);
-  const { data, error, loading, refresh } = usePolling(load, 4000);
+  const { data, error, loading, refresh, receive } = usePolling(load, 4000);
+  const [liveStatus, setLiveStatus] = useState("connecting");
+  useEffect(
+    () =>
+      subscribeRide({
+        onStatus: setLiveStatus,
+        onSnapshot: (snapshot) =>
+          receive({
+            ride: snapshot.trip.ride,
+            offers: snapshot.offers?.offers ?? [],
+          }),
+      }),
+    [receive],
+  );
   const [busy, setBusy] = useState(false),
     [actionError, setActionError] = useState(""),
     [now, setNow] = useState(Date.now());
@@ -134,7 +148,10 @@ export default function RideRequests() {
             Manage availability
           </Link>
           <small className="muted-caption">
-            Checks every 4 seconds. No real trips or earnings.
+            {liveStatus === "live"
+              ? "Live updates connected. "
+              : "Checking for updates automatically. "}
+            No real trips or earnings.
           </small>
         </div>
       )}

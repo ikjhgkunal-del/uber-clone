@@ -169,7 +169,7 @@ Run `npm run test:driver` with the default stack running after `npm run build`. 
 
 ## Rides (Ride Service)
 
-Passengers can book at `/passenger/book`, follow a trip at `/passenger/ride` and view history at `/passenger/history`. Drivers receive timed offers at `/driver/requests`, operate a trip at `/driver/ride` and have their own history. An individual trip URL includes its UUID and survives a page reload. The UI uses the existing SVG brand assets, Lucide icons, Radix dialogs and lazy-loaded React Leaflet maps. Updates poll every 3–4 seconds while visible; ended-trip polling stops. WebSockets belong to the later Realtime Service.
+Passengers can book at `/passenger/book`, follow a trip at `/passenger/ride` and view history at `/passenger/history`. Drivers receive timed offers at `/driver/requests`, operate a trip at `/driver/ride` and have their own history. An individual trip URL includes its UUID and survives a page reload. The UI uses the existing SVG brand assets, Lucide icons, Radix dialogs and lazy-loaded React Leaflet maps. Realtime Service delivers changed snapshots over WebSockets; HTTP polling every 3–4 seconds remains as recovery while visible. Ended-trip HTTP polling stops.
 
 The Ride Service owns the `rides` schema: `quotes`, `rides`, `offers`, and the transactional event outbox `events`. Passenger identity/name/preferences come through Auth and User HTTP APIs. Availability/vehicles/location come through Driver's authenticated internal APIs. No business service reads another service's database tables. Foreign keys stay within a service's own schema. The local evaluation stack shares one PostgreSQL instance/user; a public production deployment needs separate database credentials, TLS and operational hardening.
 
@@ -213,7 +213,7 @@ Driver internal routes provide nearby candidates, snapshots, reservations, relea
 
 Each lifecycle change writes its event in the same PostgreSQL transaction. Events contain IDs, version, status and simulated amount/currency, without addresses, license numbers or email. `ride.completed` triggers the Payment Service. The default stack leaves Kafka off to save RAM, and keeps events durably pending in the outbox.
 
-To enable local event delivery, run `docker compose --profile full up -d kafka`, set `RIDE_EVENTS_ENABLED=true` in the ignored `.env`, then recreate only Ride Service. Events publish to `ride-events` keyed by ride UUID and include a unique `eventId`. Delivery is **at least once**: consumers must deduplicate by `eventId` and handle versions; marking published after acknowledgement permits a duplicate after a crash. Broker failures leave rows pending for retry and do not undo a ride. Payment Service consumes completion events; realtime push and notifications remain subsequent components.
+To enable local event delivery, run `docker compose --profile full up -d kafka`, set `RIDE_EVENTS_ENABLED=true` in the ignored `.env`, then recreate only Ride Service. Events publish to `ride-events` keyed by ride UUID and include a unique `eventId`. Delivery is **at least once**: consumers must deduplicate by `eventId` and handle versions; marking published after acknowledgement permits a duplicate after a crash. Broker failures leave rows pending for retry and do not undo a ride. Payment Service consumes completion events; Realtime Service supplies snapshot-based push independently; notifications remain a subsequent component.
 
 ### Ride checks
 
@@ -273,3 +273,33 @@ All money is integer paise and fractional adjustments round to the nearest paise
 Run `npm run build`, then `npm run test:fare` and `npm run test:payment`. Payment tests create an isolated temporary PostgreSQL database and synthetic Auth accounts, exercise a real Ride HTTP billing server, and delete those fixtures afterwards. Coverage includes amount integrity, legacy snapshots, concurrent duplicate delivery, declines/retries, receipts, roles, stale versions, idempotency, service outages, HTTP delivery retry, malformed event quarantine and pagination. No SMTP messages or real payments are sent.
 
 For the real Kafka consumer check, temporarily start only Kafka, set `$env:PAYMENT_TEST_KAFKA='true'` in the test terminal, run `npm run test:payment`, then remove that terminal variable and stop Kafka again. The check uses a unique disposable Kafka topic/group and the isolated test database, verifies consumer delivery and duplicate suppression, and removes its topic afterwards. Do not run multiple integration suites that mutate shared process configuration in one Node process.
+
+### Realtime Service
+
+The default local stack now includes Realtime Service on the internal port 3006.
+Nginx upgrades `/ws`; the browser uses `wss://` automatically when hosted over HTTPS.
+No credentials are sent in the URL or saved to browser storage.
+
+The client sends one first-frame `{ "type": "authenticate", "token": "<in-memory access token>", "rideId": "<optional ride UUID>" }`.
+Without a ride ID, the subscription follows the signed-in user's active ride.
+The server verifies the current session and calls the authorized Ride Service API
+for snapshots and (for drivers) current offers every 1.5 seconds. It only pushes
+changed snapshots. Ride Service enforces participant ownership on every read,
+including current driver location; Realtime has no cross-service database access.
+This is snapshot-based server polling with WebSocket delivery, not Kafka event streaming.
+It intentionally works without Kafka or a new database. Redis remains owned by
+Driver Service for location/availability; no duplicate location store is introduced.
+
+The frontend applies snapshots directly in the active-trip and driver-request screens.
+Existing HTTP polling remains as recovery/reconciliation, and reconnect uses bounded
+exponential backoff with jitter. Expired sessions refresh through the existing Auth flow.
+Terminal or unauthorized subscriptions cannot expose other users' trips.
+Origin checks, five-second authentication deadlines, 16 KiB frames, connection/message
+limits, backpressure protection and ping/pong heartbeats bound each connection.
+Use sticky-free independent snapshots when running multiple instances; upstream read
+load scales with connections, so event-driven fanout is a future scaling improvement.
+
+Run `npm run test:realtime` for isolated HTTP/WebSocket integration tests covering
+ride changes, location updates, driver offers, ownership, session revocation,
+backend failure/recovery, malformed messages, missing authentication and origin checks.
+No real accounts or ride records are created by these tests.

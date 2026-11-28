@@ -272,7 +272,6 @@ services:
         condition: service_healthy
 
   realtime-service:
-    profiles: [full]
     <<: *service-defaults
     build:
       <<: *backend-build
@@ -280,6 +279,8 @@ services:
         SERVICE_NAME: realtime-service
     environment:
       SERVICE_NAME: realtime-service
+      AUTH_SERVICE_URL: http://auth-service:3001
+      RIDE_SERVICE_URL: http://ride-service:3004
       PORT: 3006
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:19092}
@@ -287,7 +288,7 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-      kafka:
+      ride-service:
         condition: service_healthy
 
   notification-service:

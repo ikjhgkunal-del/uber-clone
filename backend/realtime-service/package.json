@@ -15,5 +15,8 @@
     "fastify": "^5.2.1",
     "kafkajs": "^2.2.4",
     "redis": "^4.7.0"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
   }
 }

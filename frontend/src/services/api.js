@@ -61,3 +61,7 @@ export function refreshSession() {
       });
   return refreshPromise;
 }
+
+export async function realtimeToken() {
+  return accessToken ?? (await refreshSession()).token;
+}
