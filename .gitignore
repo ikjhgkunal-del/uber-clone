@@ -14,3 +14,5 @@ Thumbs.db
 *.pfx
 # Generated local monitoring credentials (never commit)
 .local/
+test-results/
+playwright-report/

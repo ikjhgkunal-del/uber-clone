@@ -412,6 +412,17 @@ npm --prefix frontend run build
 npm --prefix frontend run lint
 ```
 
+After building the backend, `npm run test:services` runs the service suites in separate processes and checks a complete trip through the running gateway. This includes matching, WebSocket reconnects, a declined payment and retry, receipts, notifications, ownership and cancellation without a charge. Start Mailpit for these checks even if your normal Auth configuration uses Gmail.
+
+For desktop and mobile browser checks:
+
+```powershell
+npx playwright install chromium
+npm run test:browser
+```
+
+Playwright uses isolated passenger/driver browser contexts at 1440px and 390px, temporary verified accounts and manual coordinates. Google calls are disabled in these automated browser tests; live Google provider authorization is checked separately. Tests cover booking, editing an address, role redirects, accepting/completing a trip, page reload recovery, receipts, notifications and history. Browser contexts close and fixture data is removed after each run. Run these suites sequentially against the local simulator; repeated runs can hit its normal login rate limit. Test output and browser reports are ignored by Git, and traces/videos are disabled so session credentials are not captured in artifacts.
+
 | Command | Covers |
 | --- | --- |
 | `npm run test:auth` | Registration, verification/recovery, sessions, password changes, roles and request validation |
