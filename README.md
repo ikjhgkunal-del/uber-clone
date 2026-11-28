@@ -411,6 +411,18 @@ Configuration references: [Prometheus client](https://github.com/prometheus/clie
 
 ## Checks and tests
 
+### GitHub Actions
+
+The `Project checks` workflow runs on pushes, pull requests and manual dispatch. One job installs the lockfile dependencies, checks tracked files for known credential patterns, validates the CI setup helper, builds all backend/frontend packages, checks TypeScript and frontend lint, and runs provider-independent pricing, routing, realtime and metrics tests.
+
+The second job builds the Docker images and starts a disposable application stack. It runs the service and gateway suites, desktop/mobile browser journeys, real Kafka delivery/failure tests and monitoring rule validation. It removes its containers and volumes at the end, including on failure. That cleanup applies only to the disposable GitHub runner, not your development computer.
+
+CI generates fresh test database/session credentials and uses Mailpit. It has no Google or Gmail credentials and does not make live Google calls, deploy the project or publish images. The workflow token has read-only repository access, action versions are pinned to commit SHAs and superseded runs on the same branch are cancelled. No traces, screenshots, database contents or `.env` files are uploaded as artifacts. The credential check catches selected common patterns; it does not replace provider key restrictions or a review before pushing.
+
+Results appear in the repository's **Actions** tab and on commits/pull requests. A failed check does not undo a direct push to `main`. If pull requests are used later, repository rules can require `Builds, types and lint` and `Services, Docker and browser journeys` before merging. CI is verification only; cloud deployment remains separate work.
+
+### Local checks
+
 Build the backend packages before running integration suites. Local PostgreSQL, Redis, Auth and Nginx must be running for the suites that use them. Start Payment Service before its gateway-dependent checks.
 
 ```powershell

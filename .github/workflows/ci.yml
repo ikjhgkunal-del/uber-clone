@@ -1,0 +1,78 @@
+name: Project checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Builds, types and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      - run: npm ci
+      - run: node scripts/check-secrets.mjs
+      - run: node --test scripts/setup-ci.test.mjs
+      - run: npm --prefix frontend ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm --prefix frontend run lint
+      - run: npm --prefix frontend run build
+      - name: Pricing, routing, realtime and metrics tests
+        run: node --test backend/ride-service/tests/fare.test.mjs backend/ride-service/tests/routing.test.mjs backend/realtime-service/tests/realtime.integration.mjs backend/shared/tests/metrics.test.mjs
+
+  integration:
+    name: Services, Docker and browser journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: node scripts/setup-ci.mjs
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Build Docker images and start the application
+        run: |
+          docker compose up -d --build --wait --wait-timeout 180
+          docker compose up -d --no-deps --build --wait --wait-timeout 120 payment-service
+      - name: Service and gateway suites
+        run: npm run test:services
+      - name: Desktop and mobile journeys
+        run: npm run test:browser
+      - name: Kafka delivery and broker failure recovery
+        run: |
+          docker compose --profile full up -d --wait --wait-timeout 180 kafka
+          npm run test:ride:events
+          PAYMENT_TEST_KAFKA=true npm run test:payment
+      - name: Monitoring configuration and alert rules
+        run: npm run monitoring:test-rules
+      - name: Container status on failure
+        if: failure()
+        run: docker compose --profile full ps -a
+      - name: Remove disposable containers and data
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.monitoring.yml --profile full down -v --remove-orphans
