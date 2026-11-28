@@ -292,7 +292,6 @@ services:
         condition: service_healthy
 
   notification-service:
-    profiles: [full]
     <<: *service-defaults
     build:
       <<: *backend-build
@@ -301,10 +300,25 @@ services:
     environment:
       SERVICE_NAME: notification-service
       PORT: 3007
-      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:19092}
+      AUTH_SERVICE_URL: http://auth-service:3001
+      RIDE_SERVICE_URL: http://ride-service:3004
+      PAYMENT_SERVICE_URL: http://payment-service:3005
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173,http://localhost:8080}
+      NOTIFICATION_EMAIL_ENABLED: ${NOTIFICATION_EMAIL_ENABLED:-false}
+      NOTIFICATION_SMTP_HOST: ${NOTIFICATION_SMTP_HOST:-mailpit}
+      NOTIFICATION_SMTP_PORT: ${NOTIFICATION_SMTP_PORT:-1025}
+      NOTIFICATION_SMTP_SECURE: ${NOTIFICATION_SMTP_SECURE:-false}
+      NOTIFICATION_SMTP_FROM: ${NOTIFICATION_SMTP_FROM:-Uber Clone <no-reply@example.test>}
+      NOTIFICATION_SMTP_USER: ${NOTIFICATION_SMTP_USER:-}
+      NOTIFICATION_SMTP_PASSWORD: ${NOTIFICATION_SMTP_PASSWORD:-}
     depends_on:
-      kafka:
+      postgres:
         condition: service_healthy
+      auth-service:
+        condition: service_healthy
+
 
   frontend:
     build:

@@ -15,7 +15,8 @@
     "test:ride:events": "npm run build --workspace=@uber-clone/shared && npm run build --workspace=@uber-clone/ride-service && node --env-file=.env --test backend/ride-service/tests/events.integration.mjs",
     "test:payment": "npm run build --workspace=@uber-clone/shared && npm run build --workspace=@uber-clone/payment-service && node --env-file=.env --test backend/payment-service/tests/payment.integration.mjs",
     "test:fare": "npm run build --workspace=@uber-clone/ride-service && node --test backend/ride-service/tests/fare.test.mjs",
-    "test:realtime": "npm run build --workspace=@uber-clone/realtime-service && node --test backend/realtime-service/tests/realtime.integration.mjs"
+    "test:realtime": "npm run build --workspace=@uber-clone/realtime-service && node --test backend/realtime-service/tests/realtime.integration.mjs",
+    "test:notification": "npm run build --workspace=@uber-clone/shared && npm run build --workspace=@uber-clone/ride-service && npm run build --workspace=@uber-clone/payment-service && npm run build --workspace=@uber-clone/notification-service && node --env-file=.env --test backend/notification-service/tests/notification.integration.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",

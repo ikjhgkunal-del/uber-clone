@@ -1,3 +1,4 @@
+import { notificationSourceRoutes } from "./notification.routes.js";
 import { startPaymentDelivery } from "./payment.client.js";
 import { loadTariff } from "./fare.service.js";
 import { billingRoutes } from "./billing.routes.js";
@@ -18,6 +19,7 @@ export async function buildApp() {
   });
   await app.register(billingRoutes);
   await app.register(rideRoutes);
+  await app.register(notificationSourceRoutes);
   return app;
 }
 if (process.env.SERVICE_TEST_MODE !== "true") {

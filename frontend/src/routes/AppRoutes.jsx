@@ -1,3 +1,4 @@
+import Notifications from "../pages/notifications/Notifications";
 import Payments from "../pages/payments/Payments";
 import PaymentDetails from "../pages/payments/PaymentDetails";
 import Receipt from "../pages/payments/Receipt";
@@ -67,6 +68,7 @@ export default function AppRoutes() {
           <Route path="ride" element={<RideTracking />} />
           <Route path="rides/:id" element={<RideTracking />} />
           <Route path="history" element={<RideHistory />} />
+          <Route path="notifications" element={<Notifications />} />
           <Route path="payments" element={<Payments />} />
           <Route path="payments/:id" element={<PaymentDetails />} />
           <Route path="payments/:id/receipt" element={<Receipt />} />
@@ -83,6 +85,7 @@ export default function AppRoutes() {
           <Route path="ride" element={<ActiveRide />} />
           <Route path="rides/:id" element={<ActiveRide />} />
           <Route path="history" element={<RideHistory />} />
+          <Route path="notifications" element={<Notifications />} />
           <Route path="payments" element={<Payments />} />
           <Route path="payments/:id" element={<PaymentDetails />} />
           <Route path="profile" element={<DriverProfile />} />

@@ -99,15 +99,15 @@ For public deployment, use HTTPS, `COOKIE_SECURE=true`, the deployed origin/redi
 
 ## Lower resource development
 
-The default Compose stack runs PostgreSQL, Redis, Authentication, User Service, Driver Service, Ride Service, Payment Service, the static frontend, Nginx and Mailpit. Other services and their images remain available under the `full` profile.
+The default Compose stack runs PostgreSQL, Redis, Authentication, User, Driver, Ride, Realtime and Notification Services, the static frontend, Nginx and Mailpit. Payment Service and Kafka remain available under the `full` profile. Notification delivery from Payment Service retries while that service is stopped.
 
 ```powershell
-# Daily passenger/driver development (10 containers)
+# Daily passenger/driver development (11 containers)
 docker compose up -d
 # Full stack when working on ride/event features
 docker compose --profile full up -d
 # Stop optional services without deleting data
-docker compose --profile full stop realtime-service notification-service kafka
+docker compose --profile full stop payment-service kafka
 # Stop the project when finished (preserves database volumes)
 docker compose --profile full stop
 ```
@@ -213,7 +213,7 @@ Driver internal routes provide nearby candidates, snapshots, reservations, relea
 
 Each lifecycle change writes its event in the same PostgreSQL transaction. Events contain IDs, version, status and simulated amount/currency, without addresses, license numbers or email. `ride.completed` triggers the Payment Service. The default stack leaves Kafka off to save RAM, and keeps events durably pending in the outbox.
 
-To enable local event delivery, run `docker compose --profile full up -d kafka`, set `RIDE_EVENTS_ENABLED=true` in the ignored `.env`, then recreate only Ride Service. Events publish to `ride-events` keyed by ride UUID and include a unique `eventId`. Delivery is **at least once**: consumers must deduplicate by `eventId` and handle versions; marking published after acknowledgement permits a duplicate after a crash. Broker failures leave rows pending for retry and do not undo a ride. Payment Service consumes completion events; Realtime Service supplies snapshot-based push independently; notifications remain a subsequent component.
+To enable local event delivery, run `docker compose --profile full up -d kafka`, set `RIDE_EVENTS_ENABLED=true` in the ignored `.env`, then recreate only Ride Service. Events publish to `ride-events` keyed by ride UUID and include a unique `eventId`. Delivery is **at least once**: consumers must deduplicate by `eventId` and handle versions; marking published after acknowledgement permits a duplicate after a crash. Broker failures leave rows pending for retry and do not undo a ride. Payment Service consumes completion events; Realtime Service supplies snapshot-based push independently; Notification Service independently pulls and acknowledges durable ride/payment outboxes.
 
 ### Ride checks
 
@@ -303,3 +303,62 @@ Run `npm run test:realtime` for isolated HTTP/WebSocket integration tests coveri
 ride changes, location updates, driver offers, ownership, session revocation,
 backend failure/recovery, malformed messages, missing authentication and origin checks.
 No real accounts or ride records are created by these tests.
+
+## Notification Service
+
+Both roles have a Notifications inbox: `/passenger/notifications` and
+`/driver/notifications`. It includes unread counts in navigation, All/Unread filters,
+20-item cursor pagination, individual read actions, mark-all-as-read and links to
+owned trip/payment details. Lists refresh every 10 seconds while visible; the badge
+refreshes every 15 seconds and immediately after read actions. These updates use HTTP
+polling, while Realtime continues to handle active trip WebSockets independently.
+The UI uses Lucide icons and the existing responsive black/white workspace design.
+
+Notification data is stored in `uber_clone`, schema `notifications`: `messages`,
+`preferences`, `email_jobs` and `rejected_events`. Ride lifecycle events and payment
+attempts gain independent `notification_delivered_at` acknowledgements. Notification
+Service pulls up to 50 pending records per source every three seconds over authenticated
+internal HTTP, saves each event's recipient messages in a transaction, and acknowledges
+only after persistence. A unique `(source,event_id,user_id)` key makes crash/replay
+safe; a failed acknowledgement retries without creating another message or email job.
+Source feeds read only their own service schemas. No business code joins service databases.
+Unknown/malformed events are quarantined as a source ID and SHA256 hash, never raw payloads.
+Existing ride/payment events are backfilled into the inbox once on first startup.
+Driver payment messages explicitly describe passenger collections, not payouts.
+This resource-conscious delivery path does not require Kafka or RabbitMQ.
+
+Public API (bearer token, current-session/role ownership checks, no-store responses):
+- `GET /api/notifications/?unread=true&cursor=<UUID>` — owned inbox and unread count.
+- `POST /api/notifications/:id/read` — idempotent owned read acknowledgement.
+- `POST /api/notifications/read-all` with `{ "before": "<ISO timestamp>" }` — reads only owned messages up to the supplied cutoff.
+- `GET /api/notifications/preferences` and `PUT` with `{ "emailEnabled": true|false }`.
+All writes require the existing `X-Requested-With: uber-clone` and allowed-origin checks.
+Ride/Payment `/internal/notifications` feeds and `/internal/notifications/ack` require
+`INTERNAL_SERVICE_TOKEN` and are blocked by Nginx. There is no public notification-creation endpoint.
+
+### Optional email
+
+In-app messages work with no email provider. `NOTIFICATION_EMAIL_ENABLED=false` is the
+default; notification SMTP configuration is separate from Auth's Gmail settings and does
+not inherit them. To test email safely with the existing local Mailpit service, set
+`NOTIFICATION_EMAIL_ENABLED=true` in ignored `.env`, leave `NOTIFICATION_SMTP_HOST=mailpit`
+and `NOTIFICATION_SMTP_PORT=1025`, then recreate Notification Service. A verified user
+must also enable Email updates in their inbox. Only events occurring after that opt-in
+create email jobs; historical inbox backfill does not send old emails. View local mail
+at http://localhost:8025. No credentials are needed for Mailpit.
+
+For an external provider, configure the separate `NOTIFICATION_SMTP_*` values locally;
+use TLS port 465 with `NOTIFICATION_SMTP_SECURE=true` or STARTTLS port 587 with false.
+Authenticated SMTP requires TLS. Never commit provider passwords. Delivery retries up
+to five times with exponential backoff; failures do not block the in-app inbox. Opt-out
+cancels pending jobs; a message already being sent may still arrive. SMTP is at-least-once:
+a crash after server acceptance but before database commit can duplicate an email despite
+a stable Message-ID. Terminal failures remain in `email_jobs` for inspection, with no
+raw SMTP errors or recipient credentials logged. Email is transactional only; SMS,
+mobile push and marketing broadcasts are outside this implementation.
+
+`npm run test:notification` creates and drops an isolated local PostgreSQL database,
+uses a mock Auth endpoint and loopback-only SMTP server, and covers ownership, revoked
+sessions, validation/CSRF, read idempotence, pagination, source replay and acknowledgements,
+poison-event quarantine, source outages, opt-in, SMTP failures/retries and opt-out.
+No real user accounts or external email delivery are used by this test.

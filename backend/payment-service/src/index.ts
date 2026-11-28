@@ -1,3 +1,4 @@
+import { notificationSourceRoutes } from "./notification.routes.js";
 import { createServiceApp } from "@uber-clone/shared/http";
 import { runMigrations } from "@uber-clone/shared/migrate";
 import { pool } from "./payment.model.js";
@@ -14,6 +15,7 @@ export async function buildApp() {
   });
   await app.register(paymentInternalRoutes);
   await app.register(paymentRoutes);
+  await app.register(notificationSourceRoutes);
   return app;
 }
 if (process.env.SERVICE_TEST_MODE !== "true") {

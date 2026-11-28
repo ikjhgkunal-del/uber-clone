@@ -1,3 +1,5 @@
+import NotificationBadge from "../common/NotificationBadge";
+import "../../styles/notifications.css";
 import {
   createContext,
   useContext,
@@ -10,6 +12,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import {
   LayoutDashboard,
   Wallet,
+  Bell,
   Radio,
   History,
   UserRound,
@@ -37,6 +40,7 @@ const items = [
   ["/driver/requests", Radio, "Ride requests"],
   ["/driver/ride", Navigation, "Current ride"],
   ["/driver/history", History, "Ride history"],
+  ["/driver/notifications", Bell, "Notifications"],
   ["/driver/payments", Wallet, "Trip payments"],
   ["/driver/profile", UserRound, "Driver details"],
   ["/driver/vehicles", CarFront, "Vehicles"],
@@ -162,6 +166,7 @@ export default function DriverLayout() {
             <NavLink key={to} end={to === "/driver"} to={to}>
               <Icon size={20} strokeWidth={1.8} />
               <span>{label}</span>
+              {label === "Notifications" && <NotificationBadge />}
             </NavLink>
           ))}
         </nav>

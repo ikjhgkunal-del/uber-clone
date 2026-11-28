@@ -1,8 +1,11 @@
+import NotificationBadge from "../common/NotificationBadge";
+import "../../styles/notifications.css";
 import { createContext, useContext, useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import {
   LayoutDashboard,
   Wallet,
+  Bell,
   CarFront,
   Navigation,
   History,
@@ -24,6 +27,7 @@ const items = [
   ["/passenger/book", CarFront, "Book a ride"],
   ["/passenger/ride", Navigation, "Current ride"],
   ["/passenger/history", History, "Ride history"],
+  ["/passenger/notifications", Bell, "Notifications"],
   ["/passenger/payments", Wallet, "Wallet & payments"],
   ["/passenger/profile", UserRound, "Personal details"],
   ["/passenger/places", MapPin, "Saved places"],
@@ -104,6 +108,7 @@ export default function PassengerLayout() {
             <NavLink key={to} end={to === "/passenger"} to={to}>
               <Icon size={20} strokeWidth={1.8} />
               <span>{label}</span>
+              {label === "Notifications" && <NotificationBadge />}
             </NavLink>
           ))}
         </nav>
