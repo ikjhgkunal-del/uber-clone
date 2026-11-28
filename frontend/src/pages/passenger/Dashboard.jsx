@@ -28,11 +28,8 @@ export default function Dashboard() {
             <br />
             Your way.
           </h2>
-          <Link
-            className="button light-button fit-button"
-            to="/passenger/places"
-          >
-            Set up your saved places
+          <Link className="button light-button fit-button" to="/passenger/book">
+            Book a ride
             <ArrowUpRight size={18} />
           </Link>
         </div>
@@ -49,7 +46,15 @@ export default function Dashboard() {
         ].map(([kind, Icon, label]) => {
           const place = places.find((p) => p.kind === kind);
           return (
-            <Link to="/passenger/places" className="shortcut-card" key={kind}>
+            <Link
+              to={
+                place
+                  ? "/passenger/book?place=" + place.id
+                  : "/passenger/places"
+              }
+              className="shortcut-card"
+              key={kind}
+            >
               <Icon size={23} strokeWidth={1.8} />
               <div>
                 <strong>{label}</strong>

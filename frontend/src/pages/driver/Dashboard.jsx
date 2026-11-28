@@ -84,6 +84,16 @@ export default function Dashboard() {
           Manage
         </Link>
       </div>
+      <div className="driver-ride-shortcuts">
+        <Link className="button fit-button" to="/driver/requests">
+          View ride requests
+          <ArrowRight size={17} />
+        </Link>
+        <Link className="button secondary-button fit-button" to="/driver/ride">
+          Current ride
+          <ArrowRight size={17} />
+        </Link>
+      </div>
       <div className="section-heading">
         <h2>Your setup</h2>
         <span className="muted-caption">
@@ -118,7 +128,8 @@ export default function Dashboard() {
           <strong>A safe place to simulate</strong>
           <p>
             Use demo vehicle and license details. This student project does not
-            approve real drivers, offer earnings or dispatch real trips.
+            approve real drivers, dispatch real trips. Ride fares and movement
+            are simulated.
           </p>
         </div>
       </div>

@@ -98,7 +98,7 @@ export async function createServiceApp(
   });
   return app;
 }
-export function requireIdentity(role: "customer" | "driver") {
+export function requireIdentity(role?: "customer" | "driver") {
   return async (request: FastifyRequest, reply: FastifyReply) => {
     const authorization = request.headers.authorization;
     if (!authorization?.startsWith("Bearer ") || authorization.length > 8192)
@@ -134,7 +134,7 @@ export function requireIdentity(role: "customer" | "driver") {
       !["customer", "driver"].includes(data.user.role)
     )
       throw new ServiceError("Invalid identity response.", 503);
-    if (data.user.role !== role)
+    if (role && data.user.role !== role)
       return reply.code(403).send({
         message: "This feature is not available for your account role.",
       });

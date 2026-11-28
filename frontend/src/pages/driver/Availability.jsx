@@ -98,7 +98,11 @@ export default function Availability() {
         </div>
         <button
           className={"button fit-button " + (online ? "secondary-button" : "")}
-          disabled={busy || (!online && (!availability.eligible || !coords))}
+          disabled={
+            busy ||
+            (online && Boolean(availability.activeRideId)) ||
+            (!online && (!availability.eligible || !coords))
+          }
           onClick={() =>
             run(
               () =>
@@ -115,6 +119,15 @@ export default function Availability() {
           {busy ? "Updating…" : online ? "Go offline" : "Go online"}
         </button>
       </section>
+      {availability.activeRideId && (
+        <Notice type="info">
+          You have an active ride.{" "}
+          <Link to={"/driver/rides/" + availability.activeRideId}>
+            Open current ride
+          </Link>
+          . Finish or cancel it before going offline.
+        </Notice>
+      )}
       {error && <Notice>{error}</Notice>}
       {message && <Notice type="success">{message}</Notice>}
       {!availability.eligible && (
@@ -240,8 +253,8 @@ export default function Availability() {
                 " seconds unless renewed."
               : "Online status lasts 90 seconds without a heartbeat."}{" "}
             Closing the page, losing connection or background tab throttling
-            lets it expire. Ride requests and live trip tracking will arrive
-            with the Ride and Realtime services.
+            lets it expire. Find nearby requests in Ride requests and follow
+            your active trip in Current ride.
           </p>
         </div>
       </div>

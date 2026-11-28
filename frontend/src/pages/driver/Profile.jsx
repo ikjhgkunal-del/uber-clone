@@ -39,7 +39,7 @@ export default function Profile() {
       setForm({ ...form, [name]: e.target.value });
       setMessage("");
     },
-    disabled: busy || availability.online,
+    disabled: busy || availability.online || Boolean(availability.activeRideId),
   });
   const dirty = Object.entries(form).some(([k, v]) => v !== (profile[k] || ""));
   async function save(e) {
@@ -82,10 +82,10 @@ export default function Profile() {
           </p>
         </div>
       </div>
-      {availability.online && (
+      {(availability.online || Boolean(availability.activeRideId)) && (
         <Notice type="info">
-          Go <Link to="/driver/availability">offline</Link> to edit your
-          details.
+          Finish your active ride and go{" "}
+          <Link to="/driver/availability">offline</Link> to edit your details.
         </Notice>
       )}
       <form className="details-form" onSubmit={save}>
@@ -140,7 +140,14 @@ export default function Profile() {
           {...field("licenseExpires")}
         />
         <div className="form-actions">
-          <Button busy={busy} disabled={!dirty || availability.online}>
+          <Button
+            busy={busy}
+            disabled={
+              !dirty ||
+              availability.online ||
+              Boolean(availability.activeRideId)
+            }
+          >
             Save changes
           </Button>
         </div>

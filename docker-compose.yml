@@ -195,6 +195,7 @@ services:
     environment:
       SERVICE_NAME: driver-service
       PORT: 3003
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env}
       AUTH_SERVICE_URL: http://auth-service:3001
       DB_SCHEMA: drivers
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
@@ -209,7 +210,6 @@ services:
         condition: service_healthy
 
   ride-service:
-    profiles: [full]
     <<: *service-defaults
     build:
       <<: *backend-build
@@ -218,6 +218,11 @@ services:
     environment:
       SERVICE_NAME: ride-service
       PORT: 3004
+      AUTH_SERVICE_URL: http://auth-service:3001
+      DRIVER_SERVICE_URL: http://driver-service:3003
+      USER_SERVICE_URL: http://user-service:3002
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env}
+      RIDE_EVENTS_ENABLED: ${RIDE_EVENTS_ENABLED:-false}
       DB_SCHEMA: rides
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:19092}
@@ -225,7 +230,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      kafka:
+      driver-service:
+        condition: service_healthy
+      user-service:
         condition: service_healthy
 
   payment-service:

@@ -1,1 +1,1 @@
-// TODO: Register ride routes and enforce role plus ride ownership checks.
+export { rideRoutes } from "./ride.controller.js";

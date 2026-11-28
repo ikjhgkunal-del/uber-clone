@@ -1,3 +1,4 @@
+import { matchingRoutes } from "./matching.service.js";
 import { createServiceApp } from "@uber-clone/shared/http";
 import { runMigrations } from "@uber-clone/shared/migrate";
 import { pool } from "./driver.model.js";
@@ -8,6 +9,7 @@ export async function buildApp() {
     await pool.query("SELECT 1 FROM drivers.driver_profiles LIMIT 1");
     await storeReady();
   });
+  await app.register(matchingRoutes);
   await app.register(driverRoutes);
   return app;
 }

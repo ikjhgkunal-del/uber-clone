@@ -54,7 +54,19 @@ async function locked<T>(
     c.release();
   }
 }
-async function requireOffline(id: string) {
+async function requireOffline(id: string, client: PoolClient) {
+  if (
+    (
+      await client.query(
+        "SELECT active_ride_id FROM drivers.driver_profiles WHERE user_id=$1",
+        [id],
+      )
+    ).rows[0]?.active_ride_id
+  )
+    throw new ServiceError(
+      "Finish or cancel your active ride before changing availability, details or vehicles.",
+      409,
+    );
   if (await presence(id))
     throw new ServiceError(
       "Go offline before changing your driver details or vehicles.",
@@ -84,7 +96,7 @@ export async function updateProfile(id: string, data: ProfileInput) {
   )
     throw new ServiceError("Enter a valid simulated license number.", 400);
   return locked(id, async (c) => {
-    await requireOffline(id);
+    await requireOffline(id, c);
     const r = await c.query(
       `UPDATE drivers.driver_profiles SET display_name=$1,phone_number=$2,license_number=$3,license_expires=$4,version=version+1,updated_at=now() WHERE user_id=$5 AND version=$6 RETURNING ${profileColumns}`,
       [
@@ -122,7 +134,7 @@ export async function saveVehicle(
     throw new ServiceError("Enter a valid vehicle plate.", 400);
   try {
     return await locked(userId, async (c) => {
-      await requireOffline(userId);
+      await requireOffline(userId, c);
       const count = Number(
         (
           await c.query(
@@ -176,7 +188,7 @@ export async function saveVehicle(
 }
 export async function activateVehicle(userId: string, id: string) {
   return locked(userId, async (c) => {
-    await requireOffline(userId);
+    await requireOffline(userId, c);
     if (
       !(
         await c.query(
@@ -199,7 +211,7 @@ export async function activateVehicle(userId: string, id: string) {
 }
 export async function deleteVehicle(userId: string, id: string) {
   await locked(userId, async (c) => {
-    await requireOffline(userId);
+    await requireOffline(userId, c);
     const r = await c.query(
       "DELETE FROM drivers.vehicles WHERE user_id=$1 AND id=$2",
       [userId, id],
@@ -229,6 +241,13 @@ export async function eligibility(user: Principal, client?: PoolClient) {
 export async function availability(user: Principal) {
   const state = await presence(user.id);
   return {
+    activeRideId:
+      (
+        await pool.query(
+          "SELECT active_ride_id FROM drivers.driver_profiles WHERE user_id=$1",
+          [user.id],
+        )
+      ).rows[0]?.active_ride_id ?? null,
     online: Boolean(state),
     location: state
       ? { latitude: state.latitude, longitude: state.longitude }
@@ -250,6 +269,18 @@ export async function changeAvailability(
 ) {
   await locked(user.id, async (client) => {
     if (!online) {
+      if (
+        (
+          await client.query(
+            "SELECT active_ride_id FROM drivers.driver_profiles WHERE user_id=$1",
+            [user.id],
+          )
+        ).rows[0]?.active_ride_id
+      )
+        throw new ServiceError(
+          "Finish or cancel your active ride before going offline.",
+          409,
+        );
       await clearPresence(user.id);
       return;
     }

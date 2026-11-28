@@ -9,6 +9,8 @@ import {
 import { NavLink, Outlet } from "react-router-dom";
 import {
   LayoutDashboard,
+  Radio,
+  History,
   UserRound,
   CarFront,
   Navigation,
@@ -31,6 +33,9 @@ const DriverContext = createContext(null);
 export const useDriver = () => useContext(DriverContext);
 const items = [
   ["/driver", LayoutDashboard, "Overview"],
+  ["/driver/requests", Radio, "Ride requests"],
+  ["/driver/ride", Navigation, "Current ride"],
+  ["/driver/history", History, "Ride history"],
   ["/driver/profile", UserRound, "Driver details"],
   ["/driver/vehicles", CarFront, "Vehicles"],
   ["/driver/availability", Navigation, "Availability"],

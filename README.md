@@ -15,7 +15,7 @@ Every page must adapt to mobile, tablet and desktop viewports. Build fluid layou
 Requirements: Node.js 22+, npm, Git, Docker Desktop with Linux containers.
 
 1. Copy `.env.example` to `.env` if it does not exist. Preserve an existing `.env`.
-2. Set a unique `POSTGRES_PASSWORD`, matching `DATABASE_URL` (`postgres://uber:<URL-encoded-password>@postgres:5432/uber_clone`) and a random `JWT_SECRET` of at least 32 characters. Keep these only in the ignored root `.env`.
+2. Set a unique `INTERNAL_SERVICE_TOKEN` (random, at least 32 characters), a unique `POSTGRES_PASSWORD`, matching `DATABASE_URL` (`postgres://uber:<URL-encoded-password>@postgres:5432/uber_clone`) and a random `JWT_SECRET` of at least 32 characters. Keep these only in the ignored root `.env`.
 3. Run `npm ci` at the root and `npm ci` inside `frontend` for local development.
 4. Run `docker compose up -d --build` at the root.
 5. Open http://localhost:8080. Local verification and recovery emails appear at http://localhost:8025 (Mailpit); they are not sent to real email addresses.
@@ -88,6 +88,7 @@ npm run test:auth
 npm run test:auth:gateway
 npm run test:user
 npm run test:driver
+npm run test:ride
 npm --prefix frontend run build
 npm --prefix frontend run lint
 ```
@@ -98,15 +99,15 @@ For public deployment, use HTTPS, `COOKIE_SECURE=true`, the deployed origin/redi
 
 ## Lower resource development
 
-The default Compose stack runs PostgreSQL, Redis, Authentication, User Service, Driver Service, the static frontend, Nginx and Mailpit. Other services and their images remain available under the `full` profile.
+The default Compose stack runs PostgreSQL, Redis, Authentication, User Service, Driver Service, Ride Service, the static frontend, Nginx and Mailpit. Other services and their images remain available under the `full` profile.
 
 ```powershell
-# Daily passenger/driver development (8 containers)
+# Daily passenger/driver development (9 containers)
 docker compose up -d
 # Full stack when working on ride/event features
 docker compose --profile full up -d
 # Stop optional services without deleting data
-docker compose --profile full stop ride-service payment-service realtime-service notification-service kafka
+docker compose --profile full stop payment-service realtime-service notification-service kafka
 # Stop the project when finished (preserves database volumes)
 docker compose --profile full stop
 ```
@@ -125,7 +126,7 @@ Brand marks remain separate from interface icons: the local Uber SVG wordmark is
 
 ## Passenger accounts (User Service)
 
-Passengers land at `/passenger` after signing in. Overview, personal details, saved places, ride preferences and security are responsive on desktop and mobile. Saved places support a map or manual latitude/longitude; no device location permission is requested. Preferences are stored for future ride matching; rides themselves are not implemented yet.
+Passengers land at `/passenger` after signing in. Overview, personal details, saved places, ride preferences and security are responsive on desktop and mobile. Saved places support a map or manual latitude/longitude; no device location permission is requested. Preferences are stored and shown to the assigned driver when a ride is requested.
 
 The `users` schema owns `customer_profiles`, `saved_locations` and `customer_preferences` in the local `uber_clone` database. Auth owns identity/email; User Service validates active sessions through Auth's HTTP API and accepts only the customer role. The identity UUID is an external reference, with no cross-service foreign key or direct reads of Auth tables. Profiles initialize idempotently on first access. Versioned migrations run at startup and preserve existing data. Profile/preference versions prevent stale updates; saved-place queries enforce ownership and transactional limits (20 total, one Home and one Work).
 
@@ -165,3 +166,59 @@ All paths below use `/api/drivers`, Bearer authentication and the mutation heade
 Set availability with `{ "online": true, "latitude": 28.6139, "longitude": 77.209 }` or `{ "online": false }`. Location accepts `{ "latitude": 28.63, "longitude": 77.22 }`. Coordinates are validated server-side. Map interaction never requests GPS permission. Redis is required for safe mutation/availability checks; dependency failures return a retryable error and never bypass eligibility. `/ready` checks PostgreSQL and Redis. PostgreSQL and Redis host ports bind only to `127.0.0.1` for local inspection/tests; application service ports remain internal.
 
 Run `npm run test:driver` with the default stack running after `npm run build`. The disposable local fixtures cover roles, session revocation, ownership, validation, stale updates, unique plates, concurrent vehicle limits/activation, expired licenses, email verification, online/offline transitions, heartbeat expiry, simulated movement, Redis outage and a real Nginx API request. No real SMTP messages are sent. Existing authentication and passenger regression tests should also pass.
+
+## Rides (Ride Service)
+
+Passengers can book at `/passenger/book`, follow a trip at `/passenger/ride` and view history at `/passenger/history`. Drivers receive timed offers at `/driver/requests`, operate a trip at `/driver/ride` and have their own history. An individual trip URL includes its UUID and survives a page reload. The UI uses the existing SVG brand assets, Lucide icons, Radix dialogs and lazy-loaded React Leaflet maps. Updates poll every 3–4 seconds while visible; ended-trip polling stops. WebSockets belong to the later Realtime Service.
+
+The Ride Service owns the `rides` schema: `quotes`, `rides`, `offers`, and the transactional event outbox `events`. Passenger identity/name/preferences come through Auth and User HTTP APIs. Availability/vehicles/location come through Driver's authenticated internal APIs. No business service reads another service's database tables. Foreign keys stay within a service's own schema. The local evaluation stack shares one PostgreSQL instance/user; a public production deployment needs separate database credentials, TLS and operational hardening.
+
+### Booking and fare rules
+
+A verified passenger requests a quote for two named map points and 1–4 passengers. Supported trips are 0.2–100 km apart by straight-line distance. Address text is not geocoded: choose its corresponding pin or enter coordinates. Demo New Delhi locations are prefilled; GPS permission is never requested. The dashed map line is illustrative, not a road route.
+
+Quotes expire after five minutes. Fares use integer paise: INR 50 base + INR 12/km + INR 2/estimated minute, minimum INR 80. Estimated route distance is straight-line distance × 1.3; duration assumes 24 km/h with a minimum three minutes. These are documented simulator rules, not Uber prices. The quoted total stays fixed through completion. No real payment, driver earnings, surge pricing or cancellation fee is processed.
+
+Booking requires a UUID `Idempotency-Key`. Retrying the same quote/key returns the same ride, including after completion. Reusing a key for a different quote is rejected. Database constraints plus transactions enforce one active ride per passenger and driver. The server computes/stores fare quotes and rejects client-supplied prices. Quote and ride endpoints enforce account ownership.
+
+### Matching and trip lifecycle
+
+The background worker finds online, eligible drivers with enough seats within 10 km, offers to the nearest available candidate, and waits up to 20 seconds. A declined/expired driver is not offered that same request again. The search ends after 90 seconds as `no_driver`; passengers can retry with a new quote. A driver has at most one pending offer. Current local matching scans at most 1,000 online Redis keys and returns up to 20 candidates; production-scale matching should replace this bounded scan with a geospatial index.
+
+Lifecycle: `searching → accepted → arrived → in_progress → completed`; either participant may cancel an active trip. Only the assigned verified driver advances it. Versions reject stale status changes. The driver must be online and within 300 m of the pickup to mark arrival, and within 300 m of the destination to complete. **Move demo car** advances the server-owned simulated position toward the next stop; it does not automatically start or finish a ride. Reloading the page resumes the trip. If the driver's online lease expires, the ride stays assigned; go online again in Availability to move the demo car.
+
+Acceptance reserves the driver through Driver Service before committing the ride. Driver details, vehicle edits and going offline are blocked while assigned. Completion/cancellation sets a durable release-pending flag; the worker retries idempotent releases. Failed acceptance compensates immediately when possible. A reconciliation pass releases orphaned reservations older than 60 seconds, preserving active accepted trips. This handles process crashes between the two service writes without cross-database transactions. History is ownership-filtered and cursor-paginated (20 items).
+
+### API and internal security
+
+All public routes below use `/api/rides`, an active Bearer session and the existing mutation header/origin policy:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/quotes` | Verified passenger: pickup/destination `{label, latitude, longitude}`, passengers |
+| POST | `/` | Book `{quoteId}` with UUID `Idempotency-Key` |
+| GET | `/active` | Current account's active ride or null |
+| GET | `/history?cursor=<ride UUID>` | Finished/cancelled/unmatched history |
+| GET | `/offers` | Verified driver: own pending offer |
+| POST | `/offers/:id/decline` | Decline an owned offer |
+| POST | `/:id/accept` | Accept a live offer assigned to the driver |
+| GET | `/:id` | Participant-only trip details and current demo location |
+| POST | `/:id/arrive`, `/:id/start`, `/:id/complete` | Assigned driver; `{version}` |
+| POST | `/:id/simulate` | Assigned driver; `{version}`; move toward pickup/destination |
+| POST | `/:id/cancel` | Participant; `{version, reason}` |
+
+Driver internal routes provide nearby candidates, snapshots, reservations, releases and simulated movement. They require a separate random `INTERNAL_SERVICE_TOKEN` through `X-Service-Token`, compared using constant-time hashes. The gateway blocks `/api/drivers/internal/*` and `/api/rides/internal/*`. Internal application ports remain unpublished. Never put this token in a `VITE_` variable, repository file or frontend request. A local token has been generated only in the ignored root `.env`; another checkout must generate its own. Internal HTTP is for this isolated local Compose network; deploy with service identity/TLS for a public environment.
+
+### Durable events and optional Kafka
+
+Each lifecycle change writes its event in the same PostgreSQL transaction. Events contain IDs, version, status and simulated amount/currency, without addresses, license numbers or email. `ride.completed` is the future Payment Service trigger. The default stack leaves Kafka off to save RAM, and keeps events durably pending in the outbox.
+
+To enable local event delivery, run `docker compose --profile full up -d kafka`, set `RIDE_EVENTS_ENABLED=true` in the ignored `.env`, then recreate only Ride Service. Events publish to `ride-events` keyed by ride UUID and include a unique `eventId`. Delivery is **at least once**: consumers must deduplicate by `eventId` and handle versions; marking published after acknowledgement permits a duplicate after a crash. Broker failures leave rows pending for retry and do not undo a ride. Payments, realtime push and notifications are separate subsequent components.
+
+### Ride checks
+
+Run `npm run build` then `npm run test:ride` with local PostgreSQL, Redis, Auth/User and gateway running. Tests create disposable accounts with no SMTP sends, run Driver's real HTTP server on an ephemeral loopback port, and use PostgreSQL/Redis rather than mocks. They cover roles/ownership, fare integrity, quote expiry, idempotent concurrent booking, matching/offer expiry and decline, reservations, all trip transitions, movement/distance guards, concurrent cancellation, release/recovery, event uniqueness, cursor isolation, session revocation and gateway internal-route blocking. Fixtures are removed afterwards. Regression commands for Auth, User and Driver remain above.
+
+For a manual two-device demo: sign in as a verified driver, complete setup, go online at a demo point and open Ride requests. In a separate browser profile/device, sign in as a verified passenger and book nearby. Accept, move toward pickup, mark arrival, start, move toward destination and complete. Both accounts then see the trip in history. Use separate browser profiles for simultaneous accounts because refresh cookies are shared between tabs in one profile.
+
+Optional real-broker check: start only Kafka with `docker compose --profile full up -d kafka`, wait for it to become healthy, then run `npm run test:ride:events`. This test creates and deletes its own isolated PostgreSQL database and Kafka topic, verifies delivery with a real consumer, and confirms a failed broker connection leaves the next event unpublished. Stop Kafka afterwards with `docker compose --profile full stop kafka` to return to the lower-memory stack.

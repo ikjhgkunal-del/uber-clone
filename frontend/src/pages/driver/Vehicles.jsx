@@ -115,16 +115,22 @@ export default function Vehicles() {
         </div>
         <button
           className="button fit-button"
-          disabled={availability.online || vehicles.length >= 3 || busy}
+          disabled={
+            availability.online ||
+            Boolean(availability.activeRideId) ||
+            vehicles.length >= 3 ||
+            busy
+          }
           onClick={() => edit(null)}
         >
           <Plus size={18} />
           Add vehicle
         </button>
       </div>
-      {availability.online && (
+      {(availability.online || Boolean(availability.activeRideId)) && (
         <Notice type="info">
-          Go <Link to="/driver/availability">offline</Link> before changing
+          Finish your active ride and go{" "}
+          <Link to="/driver/availability">offline</Link> before changing
           vehicles.
         </Notice>
       )}
@@ -156,7 +162,11 @@ export default function Vehicles() {
               ) : (
                 <button
                   className="text-button"
-                  disabled={busy || availability.online}
+                  disabled={
+                    busy ||
+                    availability.online ||
+                    Boolean(availability.activeRideId)
+                  }
                   onClick={() => activate(v)}
                 >
                   Use this vehicle
@@ -167,7 +177,11 @@ export default function Vehicles() {
                 <button
                   className="icon-button"
                   aria-label={"Edit " + v.make + " " + v.model}
-                  disabled={busy || availability.online}
+                  disabled={
+                    busy ||
+                    availability.online ||
+                    Boolean(availability.activeRideId)
+                  }
                   onClick={() => edit(v)}
                 >
                   <Pencil size={18} />
@@ -175,7 +189,11 @@ export default function Vehicles() {
                 <button
                   className="icon-button"
                   aria-label={"Remove " + v.make + " " + v.model}
-                  disabled={busy || availability.online}
+                  disabled={
+                    busy ||
+                    availability.online ||
+                    Boolean(availability.activeRideId)
+                  }
                   onClick={() => {
                     setDeleting(v);
                     setModalError("");

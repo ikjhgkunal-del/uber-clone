@@ -1,3 +1,8 @@
+import BookRide from "../pages/passenger/BookRide";
+import RideTracking from "../pages/passenger/RideTracking";
+import RideHistory from "../components/common/RideHistory";
+import RideRequests from "../pages/driver/RideRequests";
+import ActiveRide from "../pages/driver/ActiveRide";
 import DriverLayout from "../components/layout/DriverLayout";
 import DriverDashboard from "../pages/driver/Dashboard";
 import DriverProfile from "../pages/driver/Profile";
@@ -55,6 +60,10 @@ export default function AppRoutes() {
       <Route element={<RoleRoute role="customer" />}>
         <Route path="/passenger" element={<PassengerLayout />}>
           <Route index element={<PassengerDashboard />} />
+          <Route path="book" element={<BookRide />} />
+          <Route path="ride" element={<RideTracking />} />
+          <Route path="rides/:id" element={<RideTracking />} />
+          <Route path="history" element={<RideHistory />} />
           <Route path="profile" element={<PassengerProfile />} />
           <Route path="places" element={<SavedPlaces />} />
           <Route path="preferences" element={<Preferences />} />
@@ -64,6 +73,10 @@ export default function AppRoutes() {
       <Route element={<RoleRoute role="driver" />}>
         <Route path="/driver" element={<DriverLayout />}>
           <Route index element={<DriverDashboard />} />
+          <Route path="requests" element={<RideRequests />} />
+          <Route path="ride" element={<ActiveRide />} />
+          <Route path="rides/:id" element={<ActiveRide />} />
+          <Route path="history" element={<RideHistory />} />
           <Route path="profile" element={<DriverProfile />} />
           <Route path="vehicles" element={<Vehicles />} />
           <Route path="availability" element={<Availability />} />
