@@ -1,0 +1,84 @@
+# Single EC2 server. Use together with docker-compose.yml and --env-file .env.server.
+x-server-logging: &server-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    logging: *server-logging
+    ports: !reset []
+  redis:
+    logging: *server-logging
+    ports: !reset []
+  kafka:
+    logging: *server-logging
+    ports: !reset []
+  auth-service:
+    logging: *server-logging
+    environment:
+      CORS_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN in .env.server}
+      APP_URL: https://${APP_DOMAIN:?Set APP_DOMAIN in .env.server}
+      COOKIE_SECURE: "true"
+      GOOGLE_REDIRECT_URI: https://${APP_DOMAIN:?Set APP_DOMAIN in .env.server}/api/auth/google/callback
+      SMTP_HOST: ${SMTP_HOST:?Set your production SMTP_HOST}
+  user-service:
+    logging: *server-logging
+    environment:
+      CORS_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN in .env.server}
+  driver-service:
+    logging: *server-logging
+    environment:
+      CORS_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN in .env.server}
+  ride-service:
+    logging: *server-logging
+    environment:
+      CORS_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN in .env.server}
+  payment-service:
+    logging: *server-logging
+    environment:
+      CORS_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN in .env.server}
+  realtime-service:
+    logging: *server-logging
+    environment:
+      CORS_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN in .env.server}
+  notification-service:
+    logging: *server-logging
+    environment:
+      CORS_ORIGIN: https://${APP_DOMAIN:?Set APP_DOMAIN in .env.server}
+  frontend:
+    logging: *server-logging
+  api-gateway:
+    logging: *server-logging
+    ports: !reset []
+    networks: !override [backend, edge]
+    volumes: !override
+      - ./infrastructure/deploy/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infrastructure/deploy/proxy_params:/etc/nginx/proxy_params:ro
+  mailpit:
+    profiles: [local-mail]
+    ports: !reset []
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env.server}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infrastructure/deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    logging: *server-logging
+
+networks:
+  edge:
+volumes:
+  caddy_data:
+  caddy_config:

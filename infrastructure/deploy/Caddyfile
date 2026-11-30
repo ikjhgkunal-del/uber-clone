@@ -1,0 +1,6 @@
+{$APP_DOMAIN} {
+    header Strict-Transport-Security "max-age=2592000"
+    reverse_proxy api-gateway:80 {
+        header_up X-Real-IP {remote_host}
+    }
+}
