@@ -142,16 +142,24 @@ test("passenger and driver complete a ride, reconnect, pay and view history", as
       .getByRole("button", { name: "Request Uber Go", exact: true })
       .click();
     await expect(passengerPage).toHaveURL(/\/passenger\/rides\//);
-    await expect(passengerPage.locator('.passenger-trip')).toBeVisible();
-    if(info.project.name==='desktop') {
-      expect(await passengerPage.evaluate(()=>document.documentElement.scrollHeight<=innerHeight)).toBe(true);
-      const map=await passengerPage.locator('.trip-map').boundingBox();
-      const panel=await passengerPage.locator('.trip-info').boundingBox();
-      expect(map.x).toBeGreaterThan(panel.x+panel.width);
-      expect(Math.abs(map.y-panel.y)).toBeLessThan(2);
+    await expect(passengerPage.locator(".passenger-trip")).toBeVisible();
+    if (info.project.name === "desktop") {
+      expect(
+        await passengerPage.evaluate(
+          () => document.documentElement.scrollHeight <= innerHeight,
+        ),
+      ).toBe(true);
+      const map = await passengerPage.locator(".trip-map").boundingBox();
+      const panel = await passengerPage.locator(".trip-info").boundingBox();
+      expect(map.x).toBeGreaterThan(panel.x + panel.width);
+      expect(Math.abs(map.y - panel.y)).toBeLessThan(2);
     } else {
-      await passengerPage.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
-      expect((await passengerPage.locator('.app-header').boundingBox()).y).toBe(0);
+      await passengerPage.evaluate(() =>
+        window.scrollTo(0, document.documentElement.scrollHeight),
+      );
+      expect((await passengerPage.locator(".app-header").boundingBox()).y).toBe(
+        0,
+      );
     }
     await driverPage
       .getByRole("button", { name: "Accept ride", exact: true })
@@ -177,7 +185,7 @@ test("passenger and driver complete a ride, reconnect, pay and view history", as
       .click();
     await driverPage
       .getByRole("button", {
-        name: "Move demo car toward destination",
+        name: "Move vehicle toward destination",
         exact: true,
       })
       .click();
@@ -228,7 +236,37 @@ test("passenger and driver complete a ride, reconnect, pay and view history", as
     ).toBeVisible();
     await fits(passengerPage);
     await passengerPage
-      .getByRole("link", { name: "Notifications", exact: true })
+      .getByRole("button", { name: "Notifications", exact: true })
+      .click();
+    await expect(
+      passengerPage.getByRole("dialog", { name: "Recent notifications" }),
+    ).toBeVisible();
+    await expect(passengerPage).toHaveURL(/\/passenger\/history$/);
+    const preview = passengerPage.getByRole("dialog", {
+      name: "Recent notifications",
+    });
+    const previewBox = await preview.boundingBox();
+    expect(previewBox.x).toBeGreaterThanOrEqual(0);
+    expect(previewBox.x + previewBox.width).toBeLessThanOrEqual(
+      info.project.use.viewport.width,
+    );
+    await passengerPage.keyboard.press("Escape");
+    await expect(preview).toBeHidden();
+    await expect(
+      passengerPage.getByRole("button", { name: "Notifications", exact: true }),
+    ).toBeFocused();
+    await passengerPage
+      .getByRole("button", { name: "Notifications", exact: true })
+      .click();
+    await preview
+      .getByRole("button", {
+        name: "Mark all notifications as read",
+        exact: true,
+      })
+      .click();
+    await expect(preview.getByText("0 unread", { exact: true })).toBeVisible();
+    await passengerPage
+      .getByRole("link", { name: "Open notification centre", exact: true })
       .click();
     await expect(
       passengerPage.getByRole("heading", {

@@ -39,7 +39,7 @@ export default function RideHistory() {
       <div className="page-intro">
         <p className="eyebrow">YOUR ACTIVITY</p>
         <h1>Ride history</h1>
-        <p>Your completed, cancelled and unmatched simulated trips.</p>
+        <p>Your completed, cancelled and unmatched trips.</p>
       </div>
       {error && <Notice>{error}</Notice>}
       {moreError && <Notice>{moreError}</Notice>}
@@ -84,7 +84,7 @@ export default function RideHistory() {
                 <strong>{money(ride.fare.total)}</strong>
                 <small>
                   {ride.status === "completed"
-                    ? "Simulated total"
+                    ? "Total"
                     : "Not charged"}
                 </small>
               </div>
@@ -99,8 +99,7 @@ export default function RideHistory() {
         </Button>
       )}
       <p className="muted-caption">
-        All fares and collections are simulated. No real money or driver payouts
-        are processed.
+        View your trip details and payment status.
       </p>
     </>
   );

@@ -11,7 +11,7 @@ export default function PrivacySettings() {
       <Link className="settings-row" to="/privacy">
         <div>
           <strong>Privacy information</strong>
-          <p>See how this simulator stores account, location and trip data.</p>
+          <p>See how your account, location and trip data is handled.</p>
         </div>
         <ChevronRight size={20} />
       </Link>
@@ -34,8 +34,8 @@ export default function PrivacySettings() {
         <LockKeyhole size={20} />
       </div>
       <p className="settings-note">
-        This is a student ride simulator. Use test information for driver
-        licenses, vehicles and payments.
+        Read our <Link to="/privacy">privacy policy</Link> and{" "}
+        <Link to="/terms">terms of use</Link> for more information.
       </p>
     </section>
   );

@@ -7,7 +7,7 @@ export default function PaymentDetails() {
       <div className="page-intro">
         <p className="eyebrow">PAYMENT ACTIVITY</p>
         <h1>Payment details</h1>
-        <p>A clear view of your simulated trip collection.</p>
+        <p>View your trip payment details.</p>
       </div>
       <PaymentStatus paymentId={id} showFare />
     </>

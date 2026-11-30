@@ -1,13 +1,6 @@
+import NotificationItem from "../../components/common/NotificationItem";
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import {
-  Bell,
-  Check,
-  CheckCheck,
-  CarFront,
-  CreditCard,
-  Mail,
-} from "lucide-react";
+import { Bell, CheckCheck, Mail } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import usePolling from "../../hooks/usePolling";
 import Notice from "../../components/common/Notice";
@@ -33,6 +26,11 @@ export default function Notifications() {
     [settingsError, setSettingsError] = useState("");
   const load = useCallback(() => getNotifications({ unread }), [unread]);
   const { data, error, loading, refresh } = usePolling(load, 10000);
+  useEffect(() => {
+    const update = () => void refresh().catch(() => {});
+    window.addEventListener("notifications-changed", update);
+    return () => window.removeEventListener("notifications-changed", update);
+  }, [refresh]);
   useEffect(() => {
     let active = true;
     getNotificationPreferences()
@@ -94,23 +92,15 @@ export default function Notifications() {
     setPaged(false);
   }
   return (
-    <>
+    <section className="notification-centre">
       <div className="page-intro">
         <p className="eyebrow">YOUR UPDATES</p>
         <h1>Notifications</h1>
         <p>Trip updates and payment activity, all in one place.</p>
       </div>
-      <section className="notification-hero">
-        <Bell size={32} />
-        <div>
-          <h2>Every trip. Every update.</h2>
-          <p>
-            {data
-              ? `${data.unreadCount} unread update${data.unreadCount === 1 ? "" : "s"}`
-              : "Checking for updates…"}
-          </p>
-        </div>
-      </section>
+      <p className="notification-count">
+        {data?.unreadCount ?? 0} unread updates
+      </p>
       <div className="notification-toolbar">
         <div role="group" aria-label="Filter notifications">
           <button
@@ -161,52 +151,19 @@ export default function Notifications() {
           <p>
             {unread
               ? "You have no unread notifications."
-              : "Your ride and simulated payment updates will appear here."}
+              : "Your ride and payment updates will appear here."}
           </p>
         </div>
       ) : (
         <div className="notification-list">
           {messages.map((n) => (
-            <article
+            <NotificationItem
               key={n.id}
-              className={"notification-item " + (!n.readAt ? "unread" : "")}
-            >
-              <div className="notification-icon">
-                {n.type.startsWith("payment.") ? (
-                  <CreditCard size={21} />
-                ) : (
-                  <CarFront size={21} />
-                )}
-              </div>
-              <div className="notification-content">
-                <div className="notification-heading">
-                  <h2>{n.title}</h2>
-                  {!n.readAt && (
-                    <span className="unread-dot" aria-label="Unread" />
-                  )}
-                </div>
-                <p>{n.body}</p>
-                <time dateTime={n.occurredAt}>
-                  {new Date(n.occurredAt).toLocaleString()}
-                </time>
-                <div className="notification-actions">
-                  <Link
-                    to={`${base}/${n.type.startsWith("payment.") ? "payments" : "rides"}/${n.referenceId}`}
-                  >
-                    View {n.type.startsWith("payment.") ? "payment" : "trip"}
-                  </Link>
-                  {!n.readAt && (
-                    <button
-                      disabled={busy}
-                      onClick={() => action(() => readNotification(n.id))}
-                    >
-                      <Check size={15} />
-                      Mark as read
-                    </button>
-                  )}
-                </div>
-              </div>
-            </article>
+              item={n}
+              base={base}
+              busy={busy}
+              onRead={(id) => void action(() => readNotification(id))}
+            />
           ))}
         </div>
       )}
@@ -264,6 +221,6 @@ export default function Notifications() {
           )}
         </div>
       </section>
-    </>
+    </section>
   );
 }

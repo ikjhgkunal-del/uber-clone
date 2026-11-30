@@ -70,10 +70,10 @@ function RouteMap(props) {
           (route
             ? preview && !props.route
               ? `Google route preview · ${(route.distanceMeters / 1000).toFixed(1)} km · ${Math.ceil(route.durationSeconds / 60)} min`
-              : "Driving route · simulated trip"
+              : "Driving route"
             : props.routeSource === "google"
               ? "Loading driving route…"
-              : "Location preview · demo distance estimate")}
+              : "Location preview")}
       </span>
     </div>
   );

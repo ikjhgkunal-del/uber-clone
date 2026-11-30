@@ -126,7 +126,7 @@ export default function GoogleMap({
           map,
           position: latLng(point),
           content: pin,
-          title: point.label || "Simulated driver",
+          title: point.label || "Driver",
         }),
       );
     }

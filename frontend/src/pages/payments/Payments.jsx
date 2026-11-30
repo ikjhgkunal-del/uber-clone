@@ -48,7 +48,7 @@ function Preferences({ preferences, onSaved }) {
       });
       await onSaved();
       setMessage(
-        "Demo payment settings saved. New collections and retries will use these settings.",
+        "Payment settings saved. New collections and retries will use these settings.",
       );
     } catch (e) {
       setError(e.message);
@@ -60,12 +60,12 @@ function Preferences({ preferences, onSaved }) {
     <form className="payment-preferences" onSubmit={save}>
       <div className="section-heading">
         <h2>Payment method</h2>
-        <span className="demo-label">SIMULATOR</span>
+        <span className="demo-label">PAYMENT</span>
       </div>
       <div className="payment-method-grid">
         {[
-          ["demo_card", CreditCard, "Demo card", "Test card ending in 4242"],
-          ["demo_upi", Smartphone, "Demo UPI", "No real UPI ID required"],
+          ["demo_card", CreditCard, "Card", "Card ending in 4242"],
+          ["demo_upi", Smartphone, "UPI", "UPI payment"],
         ].map(([value, Icon, title, subtitle]) => (
           <button
             className={"payment-method " + (method === value ? "selected" : "")}
@@ -96,8 +96,8 @@ function Preferences({ preferences, onSaved }) {
               setMessage("");
             }}
           >
-            <option value="success">Approve the simulated payment</option>
-            <option value="decline">Decline the simulated payment</option>
+            <option value="success">Approve payment</option>
+            <option value="decline">Decline payment</option>
           </select>
         </label>
         <p>
@@ -150,13 +150,13 @@ export default function Payments() {
         <h1>{customer ? "Wallet & payments" : "Trip payments"}</h1>
         <p>
           {customer
-            ? "Manage demo payment methods and receipts."
+            ? "Manage payment methods and receipts."
             : "See passenger collection status for your completed trips."}
         </p>
       </div>
       <div className="wallet-banner">
         <div>
-          <span className="banner-kicker">UBER CLONE SIMULATOR</span>
+          <span className="banner-kicker">UBER CLONE PAYMENT</span>
           <h2>
             {customer
               ? "A simpler way to finish your ride."
@@ -164,7 +164,7 @@ export default function Payments() {
           </h2>
           <p>
             {customer
-              ? "Completed rides are collected automatically using your selected demo method."
+              ? "Completed rides are collected automatically using your selected payment method."
               : "These are passenger fare collections. Driver payouts and commissions are not modeled."}
           </p>
         </div>
@@ -187,7 +187,7 @@ export default function Payments() {
           )}
           <div className="section-heading">
             <h2>Payment activity</h2>
-            <span className="demo-label">NO REAL CHARGES</span>
+            <span className="demo-label">PAYMENT ACTIVITY</span>
           </div>
           {payments.length ? (
             <div className="payment-list">
@@ -242,7 +242,7 @@ export default function Payments() {
       <div className="subtle-callout">
         <ShieldCheck size={24} />
         <div>
-          <strong>Built for safe simulation</strong>
+          <strong>This is a simulated payment</strong>
           <p>
             No card numbers, CVVs, UPI IDs or banking credentials are stored.
             Payment records use the fare agreed when the ride was booked.

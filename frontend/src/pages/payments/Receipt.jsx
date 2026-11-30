@@ -16,9 +16,9 @@ export default function Receipt() {
   function download() {
     const r = receipt;
     const text = [
-      "UBER CLONE — SIMULATION RECEIPT",
+      "UBER CLONE — PAYMENT RECEIPT",
       r.receiptNumber,
-      "Paid in simulator: " + new Date(r.paidAt).toLocaleString("en-IN"),
+      "Paid: " + new Date(r.paidAt).toLocaleString("en-IN"),
       "Ride: " + r.rideId,
       "Pickup: " + r.pickupLabel,
       "Destination: " + r.destinationLabel,
@@ -32,13 +32,13 @@ export default function Receipt() {
         ["bookingFee", "Booking fee"],
         ["tolls", "Tolls"],
         ["surcharge", "Surcharges"],
-        ["tax", "Demo tax"],
+        ["tax", "Tax"],
       ]
         .filter(([key]) => (r.fare[key] ?? 0) > 0)
         .map(([key, label]) => label + ": " + money(r.fare[key], r.currency)),
       "Total: " + money(r.amount, r.currency),
       "Pricing: " + r.fare.pricingVersion,
-      r.notice,
+      "This is a simulated payment.",
     ].join("\n");
     const url = URL.createObjectURL(
       new Blob([text], { type: "text/plain;charset=utf-8" }),
@@ -54,7 +54,7 @@ export default function Receipt() {
       <div className="page-intro receipt-intro">
         <p className="eyebrow">YOUR RECEIPT</p>
         <h1>Thanks for riding.</h1>
-        <p>A receipt for your simulated journey.</p>
+        <p>Your trip receipt.</p>
       </div>
       {error && <Notice>{error}</Notice>}
       {loading && <div className="section-loading">Loading receipt…</div>}
@@ -63,14 +63,14 @@ export default function Receipt() {
           <article className="receipt-sheet">
             <div className="receipt-brand">
               <UberLogo />
-              <span>CLONE · RIDE SIMULATOR</span>
+              <span>CLONE · RIDE PAYMENT</span>
             </div>
             <div className="receipt-total">
-              <span>Total paid in simulator</span>
+              <span>Total paid</span>
               <h2>{money(receipt.amount, receipt.currency)}</h2>
               <span className="payment-badge succeeded">
                 <CircleCheck size={15} />
-                Simulation approved
+                Payment recorded
               </span>
             </div>
             <dl className="receipt-metadata">
@@ -98,7 +98,7 @@ export default function Receipt() {
               <strong>{receipt.destinationLabel}</strong>
             </div>
             <FareDetails fare={receipt.fare} />
-            <p className="payment-demo-note">{receipt.notice}</p>
+            <p className="payment-demo-note">This is a simulated payment.</p>
           </article>
           <div className="receipt-actions">
             <button

@@ -18,7 +18,7 @@ export default function Dashboard() {
   const { data, error: requestsError, liveStatus } = useDriverRequests();
   const [point, setPoint] = useState(
     availability.location
-      ? { ...availability.location, label: "Current demo location" }
+      ? { ...availability.location, label: "Current location" }
       : {
           label: "Connaught Place, New Delhi",
           latitude: 28.6315,
@@ -89,7 +89,7 @@ export default function Dashboard() {
             ? "Follow your current trip and update its progress."
             : availability.online
               ? "Nearby ride requests will appear here automatically."
-              : "Choose a demo location and go online to receive ride requests."}
+              : "Choose a location and go online to receive ride requests."}
         </p>
         {error && <Notice>{error}</Notice>}
         {requestsError && availability.online && (
@@ -108,7 +108,7 @@ export default function Dashboard() {
                 onClick={() => setEditing(true)}
               >
                 <div>
-                  <strong>Demo location</strong>
+                  <strong>Location</strong>
                   <p>{point.label}</p>
                 </div>
                 <MapPin size={20} />
@@ -164,7 +164,6 @@ export default function Dashboard() {
               ? "Live requests connected. "
               : "Checking for requests. "
             : ""}
-          Simulator only. No real trips or earnings.
         </p>
       </div>
       {availability.online && !rideId && (
@@ -174,7 +173,7 @@ export default function Dashboard() {
       )}
       {editing && (
         <LocationDialog
-          title="Choose demo location"
+          title="Choose location"
           location={point}
           onClose={() => setEditing(false)}
           onSave={setPoint}

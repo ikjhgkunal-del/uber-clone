@@ -48,14 +48,14 @@ export function FareDetails({ fare }) {
       </div>
       <div>
         <span>
-          {fare.routeSource === "google" ? "Driving distance" : "Demo distance"}{" "}
+          {fare.routeSource === "google" ? "Driving distance" : "Estimated distance"}{" "}
           · {fare.distanceKm} km
         </span>
         <span>{money(fare.distance)}</span>
       </div>
       <div>
         <span>
-          {fare.routeSource === "google" ? "Travel time" : "Demo time"} · about{" "}
+          {fare.routeSource === "google" ? "Travel time" : "Estimated time"} · about{" "}
           {fare.durationMinutes} min
         </span>
         <span>{money(fare.time)}</span>
@@ -76,7 +76,7 @@ export function FareDetails({ fare }) {
         ["bookingFee", "Booking fee"],
         ["tolls", "Estimated tolls"],
         ["surcharge", "Surcharges"],
-        ["tax", "Configured demo tax"],
+        ["tax", "Tax"],
       ]
         .filter(([key]) => (fare[key] ?? 0) > 0)
         .map(([key, label]) => (
@@ -86,14 +86,14 @@ export function FareDetails({ fare }) {
           </div>
         ))}
       <div className="fare-total">
-        <strong>Simulated total</strong>
+        <strong>Total</strong>
         <strong>{money(fare.total)}</strong>
       </div>
       <small>
         {fare.routeSource === "google"
           ? "Driving distance and time by Google Maps, without live traffic. "
-          : "Demo distance and time estimates, without road routing. "}
-        Upfront total includes the listed extras. No real money is collected.
+          : "Estimated distance and time estimates, without road routing. "}
+        Upfront total includes the listed extras.
       </small>
     </div>
   );

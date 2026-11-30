@@ -167,8 +167,7 @@ export default function Login() {
           New to Uber? <Link to="/register">Create an account</Link>
         </p>
         <p className="fine-print">
-          Use your Uber Clone account to access this ride simulator. Never enter
-          credentials from your real Uber account.
+          Sign in to manage your rides and account.
         </p>
       </section>
     </main>

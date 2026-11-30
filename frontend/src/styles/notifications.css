@@ -201,3 +201,233 @@
   outline: 2px solid #276ef1;
   outline-offset: 3px;
 }
+
+/* Compact inbox and anchored notification preview. */
+.notification-centre {
+  max-width: 880px;
+  margin: 0 auto;
+}
+.notification-centre .page-intro {
+  margin-bottom: 12px;
+}
+.notification-centre .page-intro h1 {
+  font-size: 30px;
+}
+.notification-centre .page-intro p {
+  font-size: 14px;
+}
+.notification-count {
+  font-size: 12px;
+  color: #777;
+  margin: 0 0 24px;
+}
+.notification-toolbar {
+  margin-bottom: 16px;
+}
+.notification-toolbar .button {
+  width: auto;
+  min-height: 36px;
+  padding: 8px 12px;
+  font-size: 12px;
+  flex: none;
+}
+.notification-toolbar [role="group"] button {
+  padding: 8px 16px;
+  font-size: 13px;
+}
+.notification-list {
+  border: 1px solid #e8e8e8;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.notification-item {
+  padding: 18px;
+  gap: 14px;
+}
+.notification-item:last-child {
+  border-bottom: 0;
+}
+.notification-item.unread {
+  background: #f7f9fc;
+}
+.notification-icon {
+  width: 36px;
+  height: 36px;
+  background: #f0f0f0;
+}
+.notification-icon.payment {
+  background: #ecf5ed;
+  color: #287b42;
+}
+.notification-heading {
+  gap: 8px;
+}
+.notification-heading h2 {
+  font-family: "Uber Move Text", Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.notification-content p {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 5px 0;
+  color: #5e5e5e;
+}
+.notification-content time {
+  font-size: 11px;
+  color: #777;
+}
+.notification-actions {
+  margin-top: 8px;
+  gap: 16px;
+}
+.notification-actions a,
+.notification-actions button {
+  font-size: 12px;
+  font-weight: 400;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.notification-actions a:hover,
+.notification-actions button:hover {
+  text-decoration: underline;
+}
+.notification-actions button:disabled {
+  opacity: 0.4;
+}
+.unread-dot {
+  width: 6px;
+  height: 6px;
+}
+.notification-settings {
+  margin-top: 28px;
+  padding: 20px;
+  border: 1px solid #e8e8e8;
+  border-radius: 14px;
+  gap: 12px;
+}
+.notification-settings h2 {
+  font-size: 18px;
+}
+.notification-settings p,
+.notification-settings label {
+  font-size: 13px;
+}
+.notification-settings small {
+  font-size: 11px;
+}
+.notification-trigger {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.notification-popover {
+  z-index: 3200;
+  background: white;
+  color: #111;
+  width: 390px;
+  max-width: calc(100vw - 24px);
+  border: 1px solid #e8e8e8;
+  border-radius: 16px;
+  box-shadow: 0 10px 40px #0002;
+  overflow: hidden;
+  animation: menu-in 0.12s ease-out;
+}
+.notification-popover-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 18px;
+  border-bottom: 1px solid #eee;
+}
+.notification-popover-heading > div {
+  flex: 1;
+}
+.notification-popover-heading h2 {
+  font-size: 19px;
+  margin: 0 0 4px;
+}
+.notification-popover-heading span {
+  font-size: 12px;
+  color: #777;
+}
+.notification-popover-heading .icon-button {
+  width: 32px;
+  height: 32px;
+}
+.notification-popover-list {
+  max-height: min(440px, calc(100dvh - 225px));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.notification-popover .notification-item {
+  padding: 16px;
+  gap: 11px;
+}
+.notification-popover .notification-icon {
+  width: 32px;
+  height: 32px;
+}
+.notification-popover .notification-content p {
+  font-size: 12px;
+}
+.notification-popover .notification-heading h2 {
+  font-size: 13px;
+}
+.notification-popover .notification-actions {
+  justify-content: space-between;
+}
+.notification-popover-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 15px;
+  border-top: 1px solid #eee;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  background: #fafafa;
+}
+.notification-popover-footer:hover {
+  background: #f0f0f0;
+}
+.notification-popover-error {
+  padding: 16px;
+  font-size: 12px;
+  color: #a32c2c;
+}
+.notification-popover-error button {
+  display: block;
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  margin-top: 8px;
+  cursor: pointer;
+}
+.notification-empty {
+  padding: 32px 16px;
+  font-size: 13px;
+}
+.notification-empty h3 {
+  font-size: 17px;
+  color: #111;
+}
+@media (max-width: 600px) {
+  .notification-toolbar .button {
+    width: auto;
+  }
+  .notification-item {
+    padding: 15px 12px;
+  }
+  .notification-settings {
+    padding: 16px;
+  }
+  .notification-centre .page-intro h1 {
+    font-size: 27px;
+  }
+}

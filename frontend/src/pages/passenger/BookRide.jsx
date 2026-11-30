@@ -16,7 +16,6 @@ import {
   ArrowDownUp,
   Users,
   Clock3,
-  ShieldCheck,
   UserRound,
   Wallet,
   ChevronRight,
@@ -204,7 +203,6 @@ export default function BookRide() {
           <div className="pickup-now">
             <Clock3 size={21} />
             <span>Pickup now</span>
-            <small>Demo</small>
           </div>
           <div className="rider-trip-options">
             <span>
@@ -267,10 +265,6 @@ export default function BookRide() {
             {quote ? "Update search" : "Search"}
           </Button>
         </form>
-        <p className="rider-demo-note">
-          <ShieldCheck size={14} />
-          Ride simulator. No real trips or charges.
-        </p>
       </div>
       {quote && (
         <section className="ride-selection" aria-label="Ride options">
@@ -323,13 +317,13 @@ export default function BookRide() {
             </div>
             {quote.fare.surgeMultiplier > 1 && (
               <Notice type="info">
-                Higher demand nearby · {quote.fare.surgeMultiplier}× demo
+                Higher demand nearby · {quote.fare.surgeMultiplier}×
                 pricing.
               </Notice>
             )}
             {quote.fare.market?.availability === "no_drivers" && (
               <Notice type="info">
-                No available demo drivers nearby. Your request may not find a
+                No available drivers nearby. Your request may not find a
                 match.
               </Notice>
             )}
@@ -351,13 +345,13 @@ export default function BookRide() {
             <p className="selection-disclaimer">
               {quote.fare.routeSource === "google"
                 ? "Fare based on driving distance and estimated time, without live traffic."
-                : "Demo fare uses approximate distance and time. The Google route is a preview."}
+                : "Fare uses estimated distance and travel time."}
             </p>
           </div>
           <div className="ride-request-bar">
             <Link to="/passenger/payments" className="payment-method-link">
               <Wallet size={21} />
-              <span>Demo payment</span>
+              <span>Payment</span>
               <ChevronRight size={16} />
             </Link>
             <Button

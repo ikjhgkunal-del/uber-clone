@@ -1,21 +1,19 @@
 import { NavLink, Link, useLocation } from "react-router-dom";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import {
-  Bell,
   CarFront,
   ReceiptText,
   UserRound,
   ChevronDown,
   LogOut,
   Wallet,
-  ShieldCheck,
   MapPin,
   SlidersHorizontal,
   Navigation,
   ArrowLeft,
 } from "lucide-react";
 import { UberLogo } from "../common/BrandLogos";
-import NotificationBadge from "../common/NotificationBadge";
+import NotificationPopover from "../common/NotificationPopover";
 import "../../styles/workspace.css";
 
 export const accountPage = (pathname) =>
@@ -34,8 +32,6 @@ export default function WorkspaceHeader({
   const account = accountPage(pathname);
   const links = [
     [base + "/account", UserRound, "Manage account"],
-    [base + "/profile", UserRound, driver ? "Driver details" : "Personal info"],
-    [base + "/security", ShieldCheck, "Security"],
     [
       base + "/payments",
       Wallet,
@@ -87,14 +83,7 @@ export default function WorkspaceHeader({
       </nav>
       <div className="app-header-actions">
         {children}
-        <Link
-          to={base + "/notifications"}
-          className="header-icon"
-          aria-label="Notifications"
-        >
-          <Bell size={21} />
-          <NotificationBadge />
-        </Link>
+        <NotificationPopover base={base} />
         <NavLink to={base + "/history"} className="activity-link">
           <ReceiptText size={18} />
           <span>Activity</span>

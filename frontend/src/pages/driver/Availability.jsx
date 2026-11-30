@@ -77,9 +77,9 @@ export default function Availability() {
   return (
     <>
       <div className="page-intro">
-        <p className="eyebrow">DRIVER SIMULATOR</p>
+        <p className="eyebrow">DRIVER AVAILABILITY</p>
         <h1>Your next move</h1>
-        <p>Pick a demo location and manage your availability.</p>
+        <p>Pick a location and manage your availability.</p>
       </div>
       <section
         className={"availability-panel " + (online ? "online-panel" : "")}
@@ -89,7 +89,7 @@ export default function Availability() {
             <span />
             {online ? "You’re online" : "You’re offline"}
           </span>
-          <h2>{online ? "Ready in the simulator." : "Ready when you are."}</h2>
+          <h2>{online ? "Ready for your next ride." : "Ready when you are."}</h2>
           <p>
             {online
               ? "This page sends a heartbeat every 20 seconds."
@@ -111,7 +111,7 @@ export default function Availability() {
                 ),
               online
                 ? "You are now offline."
-                : "You are now online in the simulator.",
+                : "You are now online.",
             )
           }
         >
@@ -160,7 +160,7 @@ export default function Availability() {
       <div className="section-heading">
         <h2>
           <MapPin size={20} />
-          Simulated location
+          Location
         </h2>
         <button
           className="text-button"
@@ -168,11 +168,11 @@ export default function Availability() {
           onClick={() => point({ latitude: 28.6139, longitude: 77.209 })}
         >
           <RefreshCw size={15} />
-          Reset demo pin
+          Reset location
         </button>
       </div>
       <p className="muted-caption">
-        This pin is a demo location in New Delhi. Move it on the map or enter
+        Move the pin on the map or enter
         coordinates. Your device’s GPS is never requested.
       </p>
       <div className="availability-map">
@@ -191,7 +191,7 @@ export default function Availability() {
           if (coords)
             void run(
               () => updateDriverLocation(coords),
-              "Simulated location updated.",
+              "Location updated.",
             );
         }}
       >
@@ -228,7 +228,7 @@ export default function Availability() {
           />
         </div>
         <Button busy={busy} disabled={!online || !coords}>
-          Update simulated location
+          Update location
         </Button>
       </form>
       {availability.activeVehicle && (

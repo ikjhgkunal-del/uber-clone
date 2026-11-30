@@ -1685,5 +1685,215 @@
   }
 }
 
-.passenger-trip .dialog-actions > .button {flex:none;flex-basis:auto;min-height:48px;font-size:14px;}
-.passenger-trip .cancel-trip {justify-content:center;}
+.passenger-trip .dialog-actions > .button {
+  flex: none;
+  flex-basis: auto;
+  min-height: 48px;
+  font-size: 14px;
+}
+.passenger-trip .cancel-trip {
+  justify-content: center;
+}
+
+.account-menu {
+  min-width: 250px;
+  padding: 8px;
+}
+.account-menu [role="menuitem"] {
+  min-height: 42px;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.account-menu-name {
+  padding: 12px;
+  font-size: 16px;
+}
+.account-menu-name small {
+  font-size: 11px;
+}
+.account-home {
+  max-width: 800px;
+}
+.account-home-identity {
+  text-align: left;
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  column-gap: 18px;
+  align-items: center;
+  margin-bottom: 30px;
+}
+.account-home-identity .account-large-avatar {
+  width: 64px;
+  height: 64px;
+  grid-row: 1/4;
+  margin: 0;
+}
+.account-home-identity h1 {
+  font-size: 28px;
+  margin: 0;
+  line-height: 1.3;
+}
+.account-home-identity p {
+  font-size: 14px;
+  margin: 3px 0;
+  overflow-wrap: anywhere;
+}
+.account-verified {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #5e5e5e;
+  margin-top: 4px;
+}
+.account-shortcuts {
+  gap: 12px;
+  margin-bottom: 30px;
+}
+.account-shortcuts a {
+  min-height: 96px;
+  padding: 18px;
+  font-size: 14px;
+  gap: 10px;
+  border: 1px solid transparent;
+}
+.account-shortcuts a:hover {
+  background: #eee;
+  border-color: #ddd;
+}
+.account-shortcuts svg {
+  width: 23px;
+  height: 23px;
+}
+.account-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 28px 0 14px;
+}
+.account-section-heading h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.account-section-heading > span {
+  font-size: 12px;
+  color: #777;
+}
+.account-checkup {
+  padding: 22px;
+  gap: 20px;
+  background: #fafafa;
+}
+.account-checkup h2 {
+  font-size: 22px;
+}
+.account-checkup p {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 10px 0 16px;
+}
+.account-pill {
+  font-size: 13px;
+  padding: 10px 14px;
+  background: #eee;
+}
+.account-preference-links {
+  border: 1px solid #e8e8e8;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.account-preference-links > a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  text-decoration: none;
+  border-bottom: 1px solid #eee;
+}
+.account-preference-links > a:last-child {
+  border-bottom: 0;
+}
+.account-preference-links > a:hover {
+  background: #fafafa;
+}
+.account-preference-links > a > span:nth-child(2) {
+  flex: 1;
+}
+.account-preference-links strong {
+  font-size: 14px;
+  font-weight: 500;
+  display: block;
+}
+.account-preference-links small {
+  font-size: 12px;
+  color: #777;
+  display: block;
+  margin-top: 5px;
+}
+.account-preference-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #f5f5f5;
+  display: grid;
+  place-items: center;
+}
+.account-legal-links {
+  display: flex;
+  gap: 20px;
+  font-size: 12px;
+  color: #777;
+  margin-top: 24px;
+}
+@media (max-width: 650px) {
+  .account-home-identity {
+    grid-template-columns: 52px 1fr;
+    gap: 4px 14px;
+  }
+  .account-home-identity .account-large-avatar {
+    width: 52px;
+    height: 52px;
+  }
+  .account-home-identity h1 {
+    font-size: 24px;
+  }
+  .account-home-identity p {
+    font-size: 12px;
+  }
+  .account-shortcuts {
+    gap: 8px;
+  }
+  .account-shortcuts a {
+    padding: 14px 8px;
+    font-size: 12px;
+    min-height: 90px;
+  }
+  .account-section-heading > span {
+    display: none;
+  }
+  .account-checkup h2 {
+    font-size: 20px;
+  }
+}
+
+@media (max-width: 380px) {
+  .account-header .activity-link {
+    width: 32px;
+    height: 36px;
+    padding: 8px;
+    justify-content: center;
+  }
+  .account-header .activity-link span {
+    display: none;
+  }
+  .account-header .activity-link svg {
+    display: block;
+  }
+  .account-header .account-menu-trigger > svg {
+    display: none;
+  }
+  .account-header .app-header-actions {
+    gap: 4px;
+  }
+}

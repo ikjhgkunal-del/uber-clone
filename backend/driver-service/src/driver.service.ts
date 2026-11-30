@@ -95,7 +95,7 @@ export async function updateProfile(id: string, data: ProfileInput) {
     data.licenseNumber.trim() &&
     !/^[A-Z0-9][A-Z0-9 -]{4,31}$/.test(data.licenseNumber.trim().toUpperCase())
   )
-    throw new ServiceError("Enter a valid simulated license number.", 400);
+    throw new ServiceError("Enter a valid license number.", 400);
   return locked(id, async (c) => {
     await requireOffline(id, c);
     const r = await c.query(
@@ -232,7 +232,7 @@ export async function eligibility(user: Principal, client?: PoolClient) {
     reasons.push("Verify your email in Sign-in & security.");
   if (!profile.phone) reasons.push("Add an international phone number.");
   if (!profile.licenseNumber || !profile.licenseExpires)
-    reasons.push("Add your simulated license details.");
+    reasons.push("Add your license details.");
   else if (profile.licenseExpires < new Date().toISOString().slice(0, 10))
     reasons.push("Update your expired license.");
   if (!active) reasons.push("Add and select an active vehicle.");

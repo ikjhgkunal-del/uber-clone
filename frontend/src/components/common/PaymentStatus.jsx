@@ -19,10 +19,10 @@ import Button from "./Button";
 import { money, FareDetails } from "./RideDetails";
 import "../../styles/payments.css";
 export const methodLabel = (method) =>
-  method === "demo_upi" ? "Demo UPI" : "Demo card · 4242";
+  method === "demo_upi" ? "UPI" : "Card · 4242";
 export const paymentLabel = {
   pending: "Processing",
-  succeeded: "Paid in simulator",
+  succeeded: "Paid",
   failed: "Payment needs attention",
 };
 export default function PaymentStatus({ rideId, paymentId, showFare = false }) {
@@ -81,7 +81,7 @@ export default function PaymentStatus({ rideId, paymentId, showFare = false }) {
           <p>
             {p
               ? methodLabel(p.method)
-              : "Your completed trip is queued for simulated collection."}
+              : "Your completed trip is queued for payment."}
           </p>
         </div>
         {p && <strong>{money(p.amount, p.currency)}</strong>}
@@ -90,10 +90,10 @@ export default function PaymentStatus({ rideId, paymentId, showFare = false }) {
       {actionError && <Notice>{actionError}</Notice>}
       {p?.status === "failed" && (
         <p className="payment-explanation">
-          The demo provider declined this attempt.{" "}
+          This payment attempt was declined.{" "}
           {customer
             ? "Choose a successful test outcome in Wallet & payments, then retry."
-            : "The passenger can update their demo payment settings and retry."}
+            : "The passenger can update their payment settings and retry."}
         </p>
       )}
       {showFare && p && (
@@ -117,7 +117,7 @@ export default function PaymentStatus({ rideId, paymentId, showFare = false }) {
               Payment settings
             </Link>
             <Button busy={busy} className="fit-button" onClick={retry}>
-              Retry simulated payment
+              Retry payment
             </Button>
           </>
         )}
@@ -147,14 +147,14 @@ export default function PaymentStatus({ rideId, paymentId, showFare = false }) {
         )}
       </div>
       <p className="payment-demo-note">
-        Simulation only. No real money is collected.{" "}
+        This is a simulated payment.{" "}
         {customer
           ? "Never enter real card or UPI details."
           : "The passenger fare is not a driver payout."}
       </p>
       {p?.paidAt && (
         <p className="payment-time">
-          Collected in the simulator on{" "}
+          Payment recorded on{" "}
           {new Date(p.paidAt).toLocaleString("en-IN")}
         </p>
       )}

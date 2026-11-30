@@ -114,7 +114,7 @@ export default function Vehicles() {
         <div>
           <p className="eyebrow">DRIVER ACCOUNT</p>
           <h1>Your vehicles</h1>
-          <p>Choose the vehicle you’ll use for simulated trips.</p>
+          <p>Choose the vehicle you’ll use for your trips.</p>
         </div>
         <button
           className="button fit-button"
@@ -216,7 +216,7 @@ export default function Vehicles() {
           <CarFront size={48} strokeWidth={1.3} />
           <h2>Add your first vehicle</h2>
           <p>
-            A few demo details are all you need.
+            Add your vehicle details to get started.
             <br />
             Your first vehicle becomes active automatically.
           </p>
@@ -228,7 +228,7 @@ export default function Vehicles() {
       )}
       <p className="muted-caption">
         {vehicles.length} of 3 vehicles · Plates are unique across driver
-        accounts. Use demo details.
+        accounts.
       </p>
       <Modal
         open={Boolean(editor)}
@@ -236,7 +236,7 @@ export default function Vehicles() {
           if (!v) setEditor(null);
         }}
         title={editor?.id ? "Edit vehicle" : "Add a vehicle"}
-        description="Use demo vehicle details for this simulator."
+        description="Add the details of the vehicle you’ll use."
         busy={busy}
       >
         <form onSubmit={save}>
@@ -298,7 +298,7 @@ export default function Vehicles() {
             required
             pattern="[A-Za-z0-9 -]{3,16}"
             maxLength={16}
-            placeholder="DEMO1234"
+            placeholder="DL01AB1234"
             hint="Spaces and dashes are removed when saved."
             {...field("plate")}
           />

@@ -459,7 +459,7 @@ export async function change(
           distanceKm(driver.location, target) > 0.3
         )
           throw new ServiceError(
-            "Move the simulated car to " +
+            "Move the vehicle to " +
               (action === "arrive" ? "the pickup" : "the destination") +
               " first.",
             409,
@@ -501,7 +501,7 @@ export async function simulate(user: Principal, id: string, version: number) {
     const { driver } = await drivers.driverSnapshot(user.id);
     if (!driver.online || !driver.location)
       throw new ServiceError(
-        "Go online in Availability before moving the demo car.",
+        "Go online in Availability before moving the vehicle.",
         409,
       );
     const target = ride.status === "accepted" ? ride.pickup : ride.destination;

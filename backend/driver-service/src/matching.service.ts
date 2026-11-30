@@ -207,7 +207,7 @@ export async function matchingRoutes(app: FastifyInstance) {
         throw new ServiceError("Driver is not assigned to this ride.", 409);
       const current = await presence(r.params.id);
       if (!current)
-        throw new ServiceError("Go online before moving the demo car.", 409);
+        throw new ServiceError("Go online before moving the vehicle.", 409);
       await writePresence(
         r.params.id,
         {

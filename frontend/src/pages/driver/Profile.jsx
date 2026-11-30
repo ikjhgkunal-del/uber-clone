@@ -68,7 +68,7 @@ export default function Profile() {
       <div className="page-intro">
         <p className="eyebrow">ACCOUNT</p>
         <h1>Driver details</h1>
-        <p>Keep your details ready for simulated trips.</p>
+        <p>Keep your driver details up to date.</p>
       </div>
       <div className="profile-summary">
         <div className="profile-monogram">
@@ -118,13 +118,13 @@ export default function Profile() {
           hint="International format. This number is not OTP verified."
           {...field("phone")}
         />
-        <div className="form-section-label">SIMULATED LICENSE</div>
+        <div className="form-section-label">DRIVING LICENSE</div>
         <Input
           label="License number"
           icon={IdCard}
           maxLength={32}
           pattern="[A-Za-z0-9 -]{5,32}"
-          hint="Use a demo identifier, such as DEMO12345. Do not upload real documents."
+          hint="Enter your license number."
           {...field("licenseNumber")}
         />
         <Input
@@ -155,10 +155,9 @@ export default function Profile() {
       <div className="subtle-callout">
         <ShieldCheck size={24} />
         <div>
-          <strong>For this simulator only</strong>
+          <strong>Keep your account secure</strong>
           <p>
-            Profile completion is not a real identity or license check. Email
-            verification is required before going online.{" "}
+            Keep your details accurate. Email verification is required before going online.{" "}
             <Link to="/driver/security">Manage account security</Link>.
           </p>
         </div>

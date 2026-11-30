@@ -65,7 +65,7 @@ export default function ActiveTrip({ onDriverChange }) {
       if (onDriverChange) await onDriverChange();
       if (action === "simulate")
         setMessage(
-          "Demo car moved toward " +
+          "Vehicle moved toward " +
             (ride.status === "accepted" ? "pickup." : "your destination."),
         );
       setCancelling(false);
@@ -123,11 +123,11 @@ export default function ActiveTrip({ onDriverChange }) {
               : ride.status === "no_driver"
                 ? "No driver accepted in time. Try again when a driver is online nearby."
                 : ride.status === "cancelled"
-                  ? "This simulated ride has ended. No cancellation fee was charged."
+                  ? "This ride has ended. No cancellation fee was charged."
                   : ride.status === "completed"
-                    ? "You’ve arrived. No real payment was charged."
+                    ? "You’ve arrived at your destination."
                     : role === "driver"
-                      ? "Move the demo car toward the next stop, then advance the trip."
+                      ? "Move toward the next stop, then update your trip status."
                       : "Meet your driver at the pickup point. Follow your trip on the map."}
           </p>
         </div>
@@ -226,7 +226,7 @@ export default function ActiveTrip({ onDriverChange }) {
                   onClick={() => run("simulate")}
                 >
                   <Navigation size={18} />
-                  Move demo car{" "}
+                  Move vehicle{" "}
                   {ride.status === "accepted"
                     ? "to pickup"
                     : "toward destination"}
@@ -245,7 +245,7 @@ export default function ActiveTrip({ onDriverChange }) {
                 <CreditCard size={24} />
                 <div>
                   <strong>{money(ride.fare.total)}</strong>
-                  <span>{ride.fare.rideName ?? "Uber Go"} · Demo payment</span>
+                  <span>{ride.fare.rideName ?? "Uber Go"} · Payment</span>
                 </div>
               </div>
               <details className="trip-fare-disclosure">
@@ -299,8 +299,7 @@ export default function ActiveTrip({ onDriverChange }) {
             <p className="muted-caption">
               Ride ID · {ride.id}
               <br />
-              Updates refresh every 3 seconds. All travel and fares are
-              simulated.
+              Trip details update automatically.
             </p>
           </details>
         </div>
@@ -328,7 +327,7 @@ export default function ActiveTrip({ onDriverChange }) {
               The driver’s location is offline.{" "}
               {role === "driver" && (
                 <Link to="/driver/availability">
-                  Go online to move the demo car.
+                  Go online to update your vehicle location.
                 </Link>
               )}
             </Notice>
@@ -339,7 +338,7 @@ export default function ActiveTrip({ onDriverChange }) {
         open={cancelling}
         onOpenChange={setCancelling}
         title="Cancel this ride?"
-        description="This ends the simulated trip for both accounts. No cancellation fee is charged."
+        description="This ends the trip for both accounts. No cancellation fee is charged."
         busy={busy}
       >
         <label className="field">

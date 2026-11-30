@@ -17,16 +17,16 @@ const titles: Record<string, [string, string]> = {
   "ride.requested": ["Ride requested", "We’re looking for a nearby driver."],
   "ride.accepted": [
     "Your ride is confirmed",
-    "The driver has accepted this simulated trip.",
+    "The driver has accepted this trip.",
   ],
   "ride.arrived": [
     "Driver at pickup",
-    "Your simulated driver has reached the pickup.",
+    "Your driver has reached the pickup.",
   ],
-  "ride.in_progress": ["Trip started", "Your simulated trip is on its way."],
+  "ride.in_progress": ["Trip started", "Your trip is on its way."],
   "ride.completed": [
     "You’ve arrived",
-    "Your simulated trip is complete. View your trip and payment details.",
+    "Your trip is complete. View your trip and payment details.",
   ],
   "ride.cancelled": [
     "Ride cancelled",
@@ -38,11 +38,11 @@ const titles: Record<string, [string, string]> = {
   ],
   "payment.succeeded": [
     "Payment successful",
-    "The fare was collected in the simulator. No real money was charged.",
+    "This is a simulated payment. View your payment details.",
   ],
   "payment.failed": [
     "Payment needs attention",
-    "The simulated payment was declined. Review payment settings and retry.",
+    "This is a simulated payment. Review payment settings and retry.",
   ],
 };
 export async function ingest(source: "rides" | "payments", event: SourceEvent) {
@@ -70,16 +70,16 @@ export async function ingest(source: "rides" | "payments", event: SourceEvent) {
         if (event.type === "ride.arrived") {
           title = "At pickup";
           body =
-            "You’ve reached the simulated pickup. Start the trip when ready.";
+            "You’ve reached the pickup. Start the trip when ready.";
         }
         if (event.type === "ride.accepted") {
           title = "Trip accepted";
-          body = "Head toward the simulated pickup when ready.";
+          body = "Head toward the pickup when ready.";
         }
         if (event.type === "ride.completed") {
           title = "Trip completed";
           body =
-            "The simulated trip is complete. Passenger payment status is available in Trip payments.";
+            "The trip is complete. Passenger payment status is available in Trip payments.";
         }
         if (event.type.startsWith("payment.")) {
           title =
@@ -87,7 +87,7 @@ export async function ingest(source: "rides" | "payments", event: SourceEvent) {
               ? "Passenger payment collected"
               : "Passenger payment pending";
           body =
-            "View the passenger’s simulated collection status. This is not a driver payout.";
+            "View the passenger’s collection status. This is not a driver payout.";
         }
       }
       const inserted = await c.query(

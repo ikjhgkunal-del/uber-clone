@@ -273,7 +273,7 @@ export function DriverRequestProvider({
                   {busy ? "Updating…" : "Accept ride"}
                 </button>
                 <p className="request-simulation-note">
-                  Simulated passenger fare, not driver earnings.
+                  Passenger fare
                 </p>
               </>
             )}

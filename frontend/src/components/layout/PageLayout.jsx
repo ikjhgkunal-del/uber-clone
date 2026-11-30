@@ -12,7 +12,7 @@ export default function PageLayout({ children }) {
         </Link>
         <span className="project-label">
           <Route size={15} strokeWidth={1.8} aria-hidden="true" />
-          Ride simulator
+          Ride with us
         </span>
       </header>
       {children}
