@@ -26,21 +26,29 @@ try {
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await page.waitForURL("**/passenger");
   await page.goto(base + "/passenger/book");
+  for (const [kind, latitude, longitude] of [
+    ["pickup", 28.6315, 77.2167],
+    ["destination", 28.6129, 77.2295],
+  ]) {
+    await page
+      .getByRole("button", { name: "Choose " + kind + " on map", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByText("Enter coordinates manually", { exact: true })
+      .click();
+    await dialog.getByLabel("Latitude", { exact: true }).fill(String(latitude));
+    await dialog
+      .getByLabel("Longitude", { exact: true })
+      .fill(String(longitude));
+    await dialog
+      .getByRole("button", { name: "Use this location", exact: true })
+      .click();
+  }
   await page.getByText(/Google route preview/).waitFor({ timeout: 30000 });
   const label = await page.locator(".map-simulation-label").innerText();
   assert.match(label, /km.*min/);
   assert.equal(await page.locator(".google-map-error").count(), 0);
-  await page
-    .getByRole("button", { name: "Choose pickup on map", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByText("Enter coordinates manually", { exact: true }).click();
-  await dialog.getByLabel("Latitude", { exact: true }).fill("28.6315");
-  await dialog.getByLabel("Longitude", { exact: true }).fill("77.2167");
-  await dialog
-    .getByRole("button", { name: "Use this location", exact: true })
-    .click();
-  await page.getByText(/Google route preview/).waitFor({ timeout: 30000 });
   await mkdir(".local/verification", { recursive: true });
   await page.screenshot({
     path: ".local/verification/google-route-desktop.png",

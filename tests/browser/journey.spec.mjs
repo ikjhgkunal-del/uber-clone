@@ -78,8 +78,36 @@ test("passenger and driver complete a ride, reconnect, pay and view history", as
       .getByRole("button", { name: "Get fare estimate", exact: true })
       .click();
     await expect(
-      passengerPage.getByRole("button", { name: "Request UberX", exact: true }),
+      passengerPage.getByRole("button", {
+        name: "Request Uber Go",
+        exact: true,
+      }),
     ).toBeEnabled();
+    await expect(passengerPage.getByRole("radio")).toHaveCount(5);
+    await passengerPage.getByRole("radio", { name: /^Auto/ }).click();
+    await expect(
+      passengerPage.getByRole("button", { name: "Request Auto", exact: true }),
+    ).toBeEnabled();
+    await passengerPage.getByRole("radio", { name: /^Uber Go/ }).click();
+    if (info.project.name === "desktop") {
+      const before = await passengerPage.locator(".rider-map").boundingBox();
+      await passengerPage.locator(".ride-selection-scroll").evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      expect(
+        await passengerPage
+          .locator(".ride-selection-scroll")
+          .evaluate((el) => el.scrollTop),
+      ).toBeGreaterThan(0);
+      expect(
+        await passengerPage.evaluate(
+          () => document.documentElement.scrollHeight <= innerHeight,
+        ),
+      ).toBe(true);
+      expect((await passengerPage.locator(".rider-map").boundingBox()).y).toBe(
+        before.y,
+      );
+    }
     // Editing an address must invalidate its old coordinates and quote.
     await passengerPage
       .getByRole("combobox", { name: "Pickup location", exact: true })
@@ -91,7 +119,10 @@ test("passenger and driver complete a ride, reconnect, pay and view history", as
       }),
     ).toBeDisabled();
     await expect(
-      passengerPage.getByRole("button", { name: "Request UberX", exact: true }),
+      passengerPage.getByRole("button", {
+        name: "Request Uber Go",
+        exact: true,
+      }),
     ).toHaveCount(0);
     await coordinates(passengerPage, "pickup", -75, 1);
     await passengerPage
@@ -108,9 +139,20 @@ test("passenger and driver complete a ride, reconnect, pay and view history", as
       }),
     ).toHaveAttribute("aria-pressed", "true");
     await passengerPage
-      .getByRole("button", { name: "Request UberX", exact: true })
+      .getByRole("button", { name: "Request Uber Go", exact: true })
       .click();
     await expect(passengerPage).toHaveURL(/\/passenger\/rides\//);
+    await expect(passengerPage.locator('.passenger-trip')).toBeVisible();
+    if(info.project.name==='desktop') {
+      expect(await passengerPage.evaluate(()=>document.documentElement.scrollHeight<=innerHeight)).toBe(true);
+      const map=await passengerPage.locator('.trip-map').boundingBox();
+      const panel=await passengerPage.locator('.trip-info').boundingBox();
+      expect(map.x).toBeGreaterThan(panel.x+panel.width);
+      expect(Math.abs(map.y-panel.y)).toBeLessThan(2);
+    } else {
+      await passengerPage.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+      expect((await passengerPage.locator('.app-header').boundingBox()).y).toBe(0);
+    }
     await driverPage
       .getByRole("button", { name: "Accept ride", exact: true })
       .click();

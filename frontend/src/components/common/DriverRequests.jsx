@@ -210,7 +210,7 @@ export function DriverRequestProvider({
                 <div className="request-card-top">
                   <span>
                     <CarFront size={18} />
-                    UberX · Exclusive
+                    {offer.fare.rideName ?? "Uber Go"} · Exclusive
                   </span>
                   <button
                     type="button"

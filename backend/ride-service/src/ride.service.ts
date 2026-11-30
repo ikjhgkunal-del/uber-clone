@@ -1,4 +1,9 @@
-import { marketContext } from "./pricing.service.js";
+import {
+  rideProduct,
+  rideProducts,
+  publicProducts,
+} from "@uber-clone/shared/ride-products";
+import { marketContext, marketContexts } from "./pricing.service.js";
 import type { PoolClient } from "pg";
 import type { Principal } from "@uber-clone/shared/http";
 import { ServiceError } from "@uber-clone/shared/errors";
@@ -48,28 +53,77 @@ export function verified(user: Principal, role?: "customer" | "driver") {
       403,
     );
 }
+async function saveQuote(
+  c: Pick<PoolClient, "query">,
+  user: Principal,
+  data: QuoteInput,
+  fare: ReturnType<typeof estimate>,
+) {
+  return (
+    await c.query(
+      'INSERT INTO rides.quotes(customer_id,pickup,destination,passengers,fare,ride_type) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,pickup,destination,passengers,ride_type AS "rideType",fare,expires_at AS "expiresAt"',
+      [
+        user.id,
+        JSON.stringify({ ...data.pickup, label: data.pickup.label.trim() }),
+        JSON.stringify({
+          ...data.destination,
+          label: data.destination.label.trim(),
+        }),
+        data.passengers,
+        JSON.stringify(fare),
+        data.rideType ?? "car",
+      ],
+    )
+  ).rows[0];
+}
 export async function quote(user: Principal, data: QuoteInput) {
   verified(user, "customer");
+  const product = rideProduct(data.rideType);
+  if (data.passengers > product.capacity)
+    throw new ServiceError(
+      "This ride category cannot carry that many passengers.",
+      400,
+    );
   const [route, market] = await Promise.all([
     roadRoute(data),
     marketContext(data),
   ]);
-  const fare = estimate(data, market, undefined, route);
-  const r = await pool.query(
-    'INSERT INTO rides.quotes(customer_id,pickup,destination,passengers,fare) VALUES($1,$2,$3,$4,$5) RETURNING id,pickup,destination,passengers,fare,expires_at AS "expiresAt"',
-    [
-      user.id,
-      JSON.stringify({ ...data.pickup, label: data.pickup.label.trim() }),
-      JSON.stringify({
-        ...data.destination,
-        label: data.destination.label.trim(),
-      }),
-      data.passengers,
-      JSON.stringify(fare),
-    ],
-  );
-  // Route geometry is returned for this display, never persisted in ride history.
-  return { ...r.rows[0], route };
+  return {
+    ...(await saveQuote(
+      pool,
+      user,
+      data,
+      estimate(data, market, undefined, route),
+    )),
+    route,
+  };
+}
+export async function quoteOptions(user: Principal, data: QuoteInput) {
+  verified(user, "customer");
+  const [route, markets] = await Promise.all([
+    roadRoute(data),
+    marketContexts(data),
+  ]);
+  const quotes = await transaction(async (c) => {
+    const result = [];
+    for (const product of rideProducts.filter(
+      (p) => p.capacity >= data.passengers,
+    )) {
+      const input = { ...data, rideType: product.id };
+      const q = await saveQuote(
+        c,
+        user,
+        input,
+        estimate(input, markets[product.id], undefined, route),
+      );
+      result.push({
+        ...q,
+        product: publicProducts().find((p) => p.id === product.id),
+      });
+    }
+    return result;
+  });
+  return { quotes, route };
 }
 export async function routeForRide(user: Principal, id: string) {
   const ride = await owned(user, id);
@@ -172,7 +226,7 @@ export async function book(
         );
       const ride = (
         await c.query(
-          `INSERT INTO rides.rides(quote_id,customer_id,passenger_name,preferences,pickup,destination,passengers,fare,idempotency_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${rideColumns}`,
+          `INSERT INTO rides.rides(quote_id,customer_id,passenger_name,preferences,pickup,destination,passengers,fare,idempotency_key,ride_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING ${rideColumns}`,
           [
             quoteId,
             user.id,
@@ -183,6 +237,7 @@ export async function book(
             q.passengers,
             JSON.stringify(q.fare),
             key,
+            q.ride_type,
           ],
         )
       ).rows[0];
@@ -254,10 +309,22 @@ export async function history(user: Principal, cursor?: string) {
 }
 export async function offers(user: Principal) {
   verified(user, "driver");
+  let snapshot;
+  try {
+    snapshot = await drivers.driverSnapshot(user.id);
+  } catch (error) {
+    if (error instanceof ServiceError && error.statusCode === 404) return [];
+    throw error;
+  }
+  if (!snapshot.driver.online) return [];
   return (
     await pool.query(
-      `SELECT o.id AS "offerId",o.expires_at AS "offerExpiresAt",r.id,r.pickup,r.destination,r.passengers,r.fare,r.preferences,r.passenger_name AS "passengerName" FROM rides.offers o JOIN rides.rides r ON r.id=o.ride_id WHERE o.driver_id=$1 AND o.status='pending' AND o.expires_at>now() AND r.status='searching' AND r.search_expires_at>now() ORDER BY o.created_at LIMIT 1`,
-      [user.id],
+      `SELECT o.id AS "offerId",o.expires_at AS "offerExpiresAt",r.id,r.pickup,r.destination,r.passengers,r.ride_type AS "rideType",r.fare,r.preferences,r.passenger_name AS "passengerName" FROM rides.offers o JOIN rides.rides r ON r.id=o.ride_id WHERE o.driver_id=$1 AND o.status='pending' AND o.expires_at>now() AND r.status='searching' AND r.search_expires_at>now() AND r.ride_type=$2 AND r.passengers<=$3 ORDER BY o.created_at LIMIT 1`,
+      [
+        user.id,
+        snapshot.driver.vehicle.vehicleType,
+        snapshot.driver.vehicle.seats,
+      ],
     )
   ).rows;
 }
@@ -300,8 +367,18 @@ export async function accept(user: Principal, id: string) {
         new Date(ride.searchExpiresAt).getTime() <= Date.now()
       )
         throw new ServiceError("This ride is no longer available.", 409);
-      const { driver } = await drivers.reserveDriver(user.id, id);
+      const { driver } = await drivers.reserveDriver(
+        user.id,
+        id,
+        ride.rideType,
+        ride.passengers,
+      );
       reserved = true;
+      if (driver.vehicle.vehicleType !== ride.rideType)
+        throw new ServiceError(
+          "Your active vehicle does not match this ride category.",
+          409,
+        );
       if (driver.vehicle.seats < ride.passengers)
         throw new ServiceError("Your active vehicle has too few seats.", 409);
       const snapshot = {

@@ -38,12 +38,18 @@ export const vehicleBody = {
   type: "object",
   additionalProperties: false,
   required: Object.keys(vehicleProperties),
-  properties: vehicleProperties,
+  properties: {
+    ...vehicleProperties,
+    vehicleType: {
+      type: "string",
+      enum: ["car", "sedan", "xl", "auto", "bike"],
+    },
+  },
 };
 export const vehicleEditBody = {
   ...vehicleBody,
   required: [...vehicleBody.required, "version"],
-  properties: { ...vehicleProperties, version },
+  properties: { ...vehicleBody.properties, version },
 };
 export const idParams = {
   type: "object",

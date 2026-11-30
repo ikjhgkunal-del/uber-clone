@@ -236,7 +236,7 @@ Google sign-in uses the authorization code flow with PKCE, state/nonce checks an
 
 Passengers have a profile, up to twenty saved places, and preferences shown to the assigned driver. Only one Home and one Work location can be saved. Profile/preference versions reject stale updates.
 
-Drivers can manage up to three vehicles and select one active vehicle. Going online requires verified email, an international-format phone number, a simulated license with a valid expiry date and an active vehicle. These are simulator checks, not document or identity verification. Phone numbers are unverified.
+Drivers can manage up to three vehicles and select one active vehicle. Each vehicle has a ride category: car, sedan, XL, auto or bike. Matching, the offer feed and acceptance all enforce that category and passenger capacity. A category change after dispatch cannot be accepted using the old offer. Existing vehicles default to car; existing vehicles with at least six passenger seats migrate to XL. Going online requires verified email, an international-format phone number, a simulated license with a valid expiry date and an active vehicle. These are simulator checks, not document or identity verification. Phone numbers are unverified.
 
 Redis holds short-lived availability and simulated location records. The online lease lasts ninety seconds and the driver workspace renews it every twenty seconds. An expired lease requires going online again. Closing a tab may leave the last record until expiry; another open tab can continue heartbeats. Assigned drivers cannot edit vehicles or go offline until their trip is released.
 
@@ -262,7 +262,19 @@ Driver reservations happen through Driver Service. Failed acceptance is compensa
 
 ### Fare estimates
 
-The model is `upfront-demo-v2`: Uber-style upfront pricing with deterministic local surge. Uber's public descriptions informed the approach; the coefficients are project assumptions, not official Uber rates or its private algorithm.
+The rider compares Uber Go, Auto, Bike, Go Sedan and UberXL before requesting. Each option has its own stored quote, fare breakdown and expiry. The server calculates all options from one route lookup; the browser sends only the selected quote ID when booking. Capacity filters remove options that cannot carry the requested party (up to six).
+
+| Category | Passenger limit | Base, distance, time and minimum rate factor |
+| --- | --- | --- |
+| Uber Go | 4 | 1.00× |
+| Auto | 3 | 0.70× |
+| Bike | 1 | 0.42× |
+| Go Sedan | 4 | 1.15× |
+| UberXL | 6 | 1.65× |
+
+These are simulator coefficients in `backend/shared/src/ride-products.ts`. Fixed booking fees and configured extras are added separately. Supply and demand are counted per category. All categories currently share the same driving-distance/time estimate; dedicated bike/auto routing and real city tariffs are outside this simulation.
+
+The model is `upfront-demo-v3`: Uber-style upfront pricing with deterministic local surge. Uber's public descriptions informed the approach; the coefficients are project assumptions, not official Uber rates or its private algorithm.
 
 | Component | Demo value |
 | --- | --- |
@@ -303,6 +315,8 @@ Notification Service pulls up to fifty pending records per source every three se
 
 Email is off by default and has separate SMTP settings from Auth. Enabling it also requires a verified user's opt-in. Old events do not produce backfill emails. Failed sends retry up to five times with exponential backoff; opting out cancels pending jobs. An in-flight email may still arrive, and a crash after SMTP acceptance can cause a duplicate despite a stable Message-ID. In-app delivery is independent of email delivery.
 
+The booking screen starts with empty pickup and dropoff placeholders. On desktop (1000px and wider), the search panel, map and request bar stay in place while the ride list scrolls independently. Mobile uses a stacked map and booking flow with a fixed request bar. Requested and ended rides use a compact status panel beside the map on desktop, with expandable fare/reference details and panel-only scrolling when necessary. The top navigation stays visible on scrolling pages, including mobile. Interface text uses Uber Move Text and headings use Uber Move, loaded from Uber’s public font endpoint with a system fallback. See the [Uber typography guidance](https://base.uber.com/6d2425e9f/v/56139/p/976582-typography/b/98142c) and [ride options](https://www.uber.com/in/en/ride/ride-options/). Vehicle illustrations are local SVGs; interface icons use Lucide React.
+
 ## API reference
 
 The paths below include the Nginx prefix. Protected routes use a Bearer access token. All writes require `X-Requested-With: uber-clone`; supplied origins must match `CORS_ORIGIN`. Services validate role and ownership themselves. Pagination uses cursors and returns twenty records per page where supported.
@@ -311,8 +325,8 @@ The paths below include the Nginx prefix. Protected routes use a Bearer access t
 | --- | --- | --- |
 | Auth | `/api/auth` | `POST /register`, `/login`, `/refresh`, `/logout`, `/forgot-password`, `/reset-password`, `/verify-email`, `/resend-verification`, `/change-password`; `GET /me`, `/config`, `/access/customer`, `/access/driver`, `/google/start`, `/google/callback` |
 | User | `/api/users` | `GET/PUT /me`; `GET/POST /me/places`; `PUT/DELETE /me/places/:id`; `GET/PUT /me/preferences` |
-| Driver | `/api/drivers` | `GET/PUT /me`; `GET/POST /me/vehicles`; `PUT/DELETE /me/vehicles/:id`; `POST /me/vehicles/:id/activate`; `GET/PUT /me/availability`; `POST /me/heartbeat`; `PUT /me/location` |
-| Ride | `/api/rides` | `POST /quotes`, `/`; `GET /maps/config`, `/active`, `/history`, `/offers`, `/:id`, `/:id/route`; `POST /offers/:id/decline`, `/:id/accept`, `/:id/arrive`, `/:id/start`, `/:id/complete`, `/:id/simulate`, `/:id/cancel` |
+| Driver | `/api/drivers` | `GET /vehicle-types`; `GET/PUT /me`; `GET/POST /me/vehicles`; `PUT/DELETE /me/vehicles/:id`; `POST /me/vehicles/:id/activate`; `GET/PUT /me/availability`; `POST /me/heartbeat`; `PUT /me/location` |
+| Ride | `/api/rides` | `POST /quotes`, `/quote-options`, `/`; `GET /maps/config`, `/active`, `/history`, `/offers`, `/:id`, `/:id/route`; `POST /offers/:id/decline`, `/:id/accept`, `/:id/arrive`, `/:id/start`, `/:id/complete`, `/:id/simulate`, `/:id/cancel` |
 | Payment | `/api/payments` | `GET/PUT /preferences`; `GET /history`, `/rides/:rideId`, `/:id`, `/:id/receipt`; `POST /:id/retry` |
 | Notification | `/api/notifications` | `GET /`, `/preferences`; `PUT /preferences`; `POST /:id/read`, `/read-all` |
 | Realtime | `/ws` | WebSocket connection with first-frame authentication |
@@ -324,6 +338,9 @@ Common request bodies:
 | Create quote | `{pickup: {label, latitude, longitude}, destination: {label, latitude, longitude}, passengers}` |
 | Book ride | `{quoteId}` and UUID `Idempotency-Key` |
 | Advance/simulate ride | `{version}` |
+| Compare ride options | `POST /api/rides/quote-options` with `{pickup, destination, passengers}` |
+| Driver vehicle categories | `GET /api/drivers/vehicle-types` |
+| Save a vehicle | Include `vehicleType`: `car`, `sedan`, `xl`, `auto` or `bike` with the vehicle details |
 | Cancel ride | `{version, reason}` |
 | Set availability | `{online: true, latitude, longitude}` or `{online: false}` |
 | Update driver location | `{latitude, longitude}` |
@@ -348,7 +365,7 @@ For a road preview, also enable **Routes API** and add it to the browser key's A
 
 For **road-based fares**, create a separate server key restricted to Routes API and the server's public egress IP. Save it as `GOOGLE_ROUTES_API_KEY` in `.env`, then recreate Ride Service. Website restrictions apply to the browser key; do not remove them or reuse that key as an unrestricted server credential. `ROUTING_PROVIDER=auto` uses Google when the server key exists and demo calculations otherwise. `google` requires the server key at startup; `demo` disables server Routes calls. Neither the server key nor the provider's raw errors are returned to the browser.
 
-Routes requests have a six-second timeout, minimal response fields and bounded distance/duration. Quote requests are limited to thirty per minute per IP; authorized trip-route refreshes to twenty. Route geometry is not stored in PostgreSQL or browser storage. A quote returns its geometry once; viewing a saved trip fetches a fresh authorized route. The saved fare retains its pricing breakdown and source, and is not recalculated when a trip is reloaded. The simulated car still moves between coordinates; the map is not turn-by-turn navigation. Public `/privacy` and `/terms` pages describe the simulator and Google integrations.
+Routes requests have a six-second timeout, minimal response fields and bounded distance/duration. Single-quote requests are limited to thirty per minute per IP, and `/api/rides/quote-options` to fifteen; authorized trip-route refreshes to twenty. Route geometry is not stored in PostgreSQL or browser storage. A quote returns its geometry once; viewing a saved trip fetches a fresh authorized route. The saved fare retains its pricing breakdown and source, and is not recalculated when a trip is reloaded. The simulated car still moves between coordinates; the map is not turn-by-turn navigation. Public `/privacy` and `/terms` pages describe the simulator and Google integrations.
 
 `npm run test:routing` checks the server adapter, safe provider failures and route-based fare inputs without Google credentials. For an explicit live browser-provider check, set `LIVE_MAPS_TEST=true` and run `node --env-file=.env scripts/check-maps.mjs`. This consumes provider allowance, creates a disposable local account, checks desktop/mobile route display and saves screenshots under ignored `.local/verification/`. It never books a ride. See Google's [Routes API reference](https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRoutes), [Routes library](https://developers.google.com/maps/documentation/javascript/routes/get-a-route) and [API security guidance](https://developers.google.com/maps/api-security-best-practices).
 

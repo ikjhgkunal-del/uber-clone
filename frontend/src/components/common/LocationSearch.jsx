@@ -6,6 +6,9 @@ export default function LocationSearch({
   onChange,
   label,
   near,
+  placeholder = "Search a place or address",
+  minimal = false,
+  leadingIcon: LeadingIcon = Search,
   disabled = false,
 }) {
   const id = useId(),
@@ -131,7 +134,7 @@ export default function LocationSearch({
     >
       <label htmlFor={id}>{label}</label>
       <div className="location-search-input">
-        <Search size={18} />
+        <LeadingIcon size={18} />
         <input
           ref={input}
           id={id}
@@ -142,7 +145,7 @@ export default function LocationSearch({
           aria-activedescendant={active >= 0 ? id + "-" + active : undefined}
           aria-describedby={id + "-status"}
           autoComplete="off"
-          placeholder="Search a place or address"
+          placeholder={placeholder}
           value={query}
           maxLength={256}
           disabled={disabled || (busy && value != null)}
@@ -182,10 +185,10 @@ export default function LocationSearch({
         />
         {busy ? (
           <LoaderCircle className="spin" size={18} />
-        ) : value ? (
+        ) : value && !minimal ? (
           <Check size={18} />
         ) : null}
-        {query && !disabled && (
+        {query && !disabled && !minimal && (
           <button
             type="button"
             aria-label={"Clear " + label.toLowerCase()}

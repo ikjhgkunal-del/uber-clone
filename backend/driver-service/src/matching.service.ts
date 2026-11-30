@@ -1,3 +1,4 @@
+import { rideTypes, rideProduct } from "@uber-clone/shared/ride-products";
 import type { FastifyInstance } from "fastify";
 import type { PoolClient } from "pg";
 import { requireInternal } from "@uber-clone/shared/internal";
@@ -16,11 +17,15 @@ const rideBody = {
   type: "object",
   additionalProperties: false,
   required: ["rideId"],
-  properties: { rideId: { type: "string", format: "uuid" } },
+  properties: {
+    rideId: { type: "string", format: "uuid" },
+    rideType: { type: "string", enum: rideTypes },
+    passengers: { type: "integer", minimum: 1, maximum: 6 },
+  },
 };
 export async function snapshot(id: string, client?: PoolClient) {
   const r = await (client ?? pool).query(
-    `SELECT p.user_id AS id,p.display_name AS name,p.phone_number AS phone,p.license_expires AS expiry,p.active_ride_id AS "activeRideId",v.id AS "vehicleId",v.make,v.model,v.color,v.plate,v.seats FROM drivers.driver_profiles p JOIN drivers.vehicles v ON v.user_id=p.user_id AND v.is_active WHERE p.user_id=$1 AND p.phone_number<>'' AND p.license_number<>'' AND p.license_expires>=CURRENT_DATE`,
+    `SELECT p.user_id AS id,p.display_name AS name,p.phone_number AS phone,p.license_expires AS expiry,p.active_ride_id AS "activeRideId",v.id AS "vehicleId",v.make,v.model,v.color,v.plate,v.seats,v.vehicle_type AS "vehicleType" FROM drivers.driver_profiles p JOIN drivers.vehicles v ON v.user_id=p.user_id AND v.is_active WHERE p.user_id=$1 AND p.phone_number<>'' AND p.license_number<>'' AND p.license_expires>=CURRENT_DATE`,
     [id],
   );
   if (!r.rowCount) return null;
@@ -38,12 +43,13 @@ export async function snapshot(id: string, client?: PoolClient) {
       color: r.rows[0].color,
       plate: r.rows[0].plate,
       seats: r.rows[0].seats,
+      vehicleType: r.rows[0].vehicleType,
     },
   };
 }
 export async function matchingRoutes(app: FastifyInstance) {
   app.addHook("preHandler", requireInternal);
-  app.post<{ Body: Point & { seats: number } }>(
+  app.post<{ Body: Point & { seats: number; rideType?: string } }>(
     "/internal/candidates",
     {
       config: internalRateLimit,
@@ -53,14 +59,16 @@ export async function matchingRoutes(app: FastifyInstance) {
           required: [...coordinates.required, "seats"],
           properties: {
             ...coordinates.properties,
-            seats: { type: "integer", minimum: 1, maximum: 4 },
+            seats: { type: "integer", minimum: 1, maximum: 6 },
+            rideType: { type: "string", enum: rideTypes },
           },
         },
       },
     },
     async (r) => {
       await storeReady();
-      const candidates = [];
+      const byType: Record<string, { id: string; distanceKm: number }[]> =
+        Object.fromEntries(rideTypes.map((type) => [type, []]));
       let inspected = 0;
       for await (const key of redis.scanIterator({
         MATCH: "drivers:online:*",
@@ -76,14 +84,21 @@ export async function matchingRoutes(app: FastifyInstance) {
           driver.vehicle.seats >= r.body.seats
         ) {
           const km = distanceKm(r.body, driver.location);
-          if (km <= 10) candidates.push({ id: driver.id, distanceKm: km });
+          if (
+            km <= 10 &&
+            rideProduct(driver.vehicle.vehicleType).capacity >= r.body.seats
+          )
+            byType[driver.vehicle.vehicleType].push({
+              id: driver.id,
+              distanceKm: km,
+            });
         }
       }
-      return {
-        candidates: candidates
+      for (const type of rideTypes)
+        byType[type] = byType[type]
           .sort((a, b) => a.distanceKm - b.distanceKm)
-          .slice(0, 20),
-      };
+          .slice(0, 20);
+      return { candidates: byType[r.body.rideType ?? "car"], byType };
     },
   );
   app.get(
@@ -107,7 +122,10 @@ export async function matchingRoutes(app: FastifyInstance) {
         : p.code(404).send({ message: "Driver details are unavailable." });
     },
   );
-  app.put<{ Params: { id: string }; Body: { rideId: string } }>(
+  app.put<{
+    Params: { id: string };
+    Body: { rideId: string; rideType?: string; passengers?: number };
+  }>(
     "/internal/drivers/:id/reservation",
     { config: internalRateLimit, schema: { params: idParams, body: rideBody } },
     async (r) => {
@@ -127,6 +145,14 @@ export async function matchingRoutes(app: FastifyInstance) {
         if (!driver?.online)
           throw new ServiceError(
             "This driver is offline or no longer eligible.",
+            409,
+          );
+        if (
+          (r.body.rideType && driver.vehicle.vehicleType !== r.body.rideType) ||
+          (r.body.passengers && driver.vehicle.seats < r.body.passengers)
+        )
+          throw new ServiceError(
+            "Your active vehicle does not match this ride category or passenger count.",
             409,
           );
         await c.query(

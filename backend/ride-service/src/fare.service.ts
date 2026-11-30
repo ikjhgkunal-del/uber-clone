@@ -2,6 +2,7 @@ import { distanceKm } from "@uber-clone/shared/geo";
 import { ServiceError } from "@uber-clone/shared/errors";
 import type { QuoteInput } from "./ride.model.js";
 import { validateTrip, type RoadRoute } from "./routing.service.js";
+import { rideProduct } from "@uber-clone/shared/ride-products";
 export interface Market {
   demand: number;
   supply: number;
@@ -48,6 +49,21 @@ export function estimate(
   route: RoadRoute | null = null,
 ) {
   validateTrip(data);
+  const product = rideProduct(data.rideType);
+  if (data.passengers > product.capacity)
+    throw new ServiceError(
+      "This ride category cannot carry that many passengers.",
+      400,
+    );
+  const scaled = (value: number) =>
+    Math.round((value * product.fareBps) / 10000);
+  rates = {
+    ...rates,
+    base: scaled(rates.base),
+    perKm: scaled(rates.perKm),
+    perMinute: scaled(rates.perMinute),
+    minimum: scaled(rates.minimum),
+  };
   const direct = distanceKm(data.pickup, data.destination);
   if (direct < 0.2 || direct > 100)
     throw new ServiceError(
@@ -99,7 +115,10 @@ export function estimate(
     total,
     distanceKm: km,
     durationMinutes: minutes,
-    pricingVersion: "upfront-demo-v2",
+    pricingVersion: "upfront-demo-v3",
+    rideType: product.id,
+    rideName: product.name,
+    categoryMultiplier: product.fareBps / 10000,
     routeSource: route ? "google" : "demo",
     rates,
     market: {

@@ -21,6 +21,7 @@ import { useAuth } from "../../context/AuthContext";
 import {
   getDriverProfile,
   getVehicles,
+  getVehicleTypes,
   getAvailability,
   driverHeartbeat,
   setDriverAvailability,
@@ -37,6 +38,7 @@ export default function DriverLayout() {
   const mapPage = pathname === "/driver" || pathname === "/driver/requests";
   const [profile, setProfile] = useState(null),
     [vehicles, setVehicles] = useState([]),
+    [vehicleTypes, setVehicleTypes] = useState([]),
     [availability, setAvailability] = useState(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
@@ -45,14 +47,16 @@ export default function DriverLayout() {
   const alive = useRef(true),
     beating = useRef(false);
   const refresh = useCallback(async () => {
-    const [p, v, a] = await Promise.all([
+    const [p, v, a, t] = await Promise.all([
       getDriverProfile(),
       getVehicles(),
       getAvailability(),
+      getVehicleTypes(),
     ]);
     if (alive.current) {
       setProfile(p.profile);
       setVehicles(v.vehicles);
+      setVehicleTypes(t.vehicleTypes);
       setAvailability(a.availability);
     }
   }, []);
@@ -177,6 +181,7 @@ export default function DriverLayout() {
                   profile,
                   setProfile,
                   vehicles,
+                  vehicleTypes,
                   setVehicles,
                   availability,
                   setAvailability,

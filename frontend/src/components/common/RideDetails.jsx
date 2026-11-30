@@ -1,4 +1,5 @@
-import { MapPin, Square, CarFront, UserRound } from "lucide-react";
+import VehicleArt from "./VehicleArt";
+import { MapPin, Square, UserRound } from "lucide-react";
 export const money = (amount, currency = "INR") =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -37,6 +38,10 @@ export function TripPoints({ pickup, destination }) {
 export function FareDetails({ fare }) {
   return (
     <div className="fare-details">
+      <div>
+        <span>Ride category</span>
+        <span>{fare.rideName ?? "Uber Go"}</span>
+      </div>
       <div>
         <span>Base fare</span>
         <span>{money(fare.base)}</span>
@@ -98,7 +103,7 @@ export function DriverCard({ driver }) {
   return (
     <div className="trip-driver">
       <div className="tile-icon">
-        <CarFront size={30} />
+        <VehicleArt type={driver.vehicle.vehicleType} />
       </div>
       <div>
         <strong>

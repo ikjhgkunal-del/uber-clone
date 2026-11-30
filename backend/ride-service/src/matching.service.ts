@@ -46,6 +46,7 @@ export async function matchRide(id: string) {
   const { candidates } = await drivers.candidates(
     ready.pickup,
     ready.passengers,
+    ready.rideType,
   );
   await transaction(async (c) => {
     const ride = (

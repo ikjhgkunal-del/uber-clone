@@ -259,7 +259,7 @@ test(
       let paid = (await req(a, "/" + paidId)).json().payment;
       assert.equal(paid.status, "succeeded");
       assert.equal(paid.amount, fare.total);
-      assert.equal(paid.fare.pricingVersion, "upfront-demo-v2");
+      assert.equal(paid.fare.pricingVersion, "upfront-demo-v3");
       assert.equal((await req(b, "/" + paidId)).statusCode, 404);
       assert.equal((await req(otherDriver, "/" + paidId)).statusCode, 404);
       assert.equal((await req(driver, "/" + paidId)).statusCode, 200);

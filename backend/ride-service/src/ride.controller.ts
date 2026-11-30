@@ -11,6 +11,15 @@ export async function rideRoutes(app: FastifyInstance) {
     mapId: process.env.GOOGLE_MAPS_MAP_ID ?? "DEMO_MAP_ID",
   }));
   app.post<{ Body: QuoteInput }>(
+    "/quote-options",
+    {
+      schema: { body: schema.quoteBody },
+      config: { rateLimit: { max: 15, timeWindow: "1 minute" } },
+    },
+    async (r, p) =>
+      p.code(201).send(await service.quoteOptions(r.principal, r.body)),
+  );
+  app.post<{ Body: QuoteInput }>(
     "/quotes",
     {
       schema: { body: schema.quoteBody },

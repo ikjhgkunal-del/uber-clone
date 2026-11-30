@@ -21,3 +21,5 @@ export const rideAction = (id, action, version, reason) =>
     version,
     ...(reason ? { reason } : {}),
   });
+
+export const createQuoteOptions = body => request("/quote-options", "POST", body);

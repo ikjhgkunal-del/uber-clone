@@ -1,3 +1,4 @@
+import VehicleArt from "../../components/common/VehicleArt";
 import LocationSearch from "../../components/common/LocationSearch";
 import {
   lazy,
@@ -10,9 +11,9 @@ import {
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   MapPin,
+  CircleDot,
   Square,
   ArrowDownUp,
-  CarFront,
   Users,
   Clock3,
   ShieldCheck,
@@ -21,7 +22,11 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { usePassenger } from "../../components/layout/PassengerLayout";
-import { createQuote, bookRide, getActiveRide } from "../../services/ride.api";
+import {
+  createQuoteOptions,
+  bookRide,
+  getActiveRide,
+} from "../../services/ride.api";
 import usePolling from "../../hooks/usePolling";
 import Button from "../../components/common/Button";
 import Notice from "../../components/common/Notice";
@@ -29,21 +34,11 @@ import LocationDialog from "../../components/common/LocationDialog";
 import { money, FareDetails } from "../../components/common/RideDetails";
 import "../../styles/rides.css";
 const RouteMap = lazy(() => import("../../components/common/RouteMap"));
-const demoPickup = {
-    label: "Demo · Connaught Place, New Delhi",
-    latitude: 28.6315,
-    longitude: 77.2167,
-  },
-  demoDestination = {
-    label: "Demo · India Gate, New Delhi",
-    latitude: 28.6129,
-    longitude: 77.2295,
-  };
 export default function BookRide() {
   const { profile, places } = usePassenger();
   const [params] = useSearchParams();
   const saved = places.find((p) => p.id === params.get("place"));
-  const [pickup, setPickup] = useState(demoPickup),
+  const [pickup, setPickup] = useState(null),
     [destination, setDestination] = useState(
       saved
         ? {
@@ -51,20 +46,24 @@ export default function BookRide() {
             latitude: saved.latitude,
             longitude: saved.longitude,
           }
-        : demoDestination,
+        : null,
     ),
     [passengers, setPassengers] = useState(1),
     [editing, setEditing] = useState(null),
-    [quote, setQuote] = useState(null),
+    [options, setOptions] = useState([]),
+    [selectedType, setSelectedType] = useState("car"),
+    [route, setRoute] = useState(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [now, setNow] = useState(Date.now());
+  const quote = options.find((q) => q.rideType === selectedType) ?? options[0];
   const key = useRef(null);
   const navigate = useNavigate();
   const load = useCallback(() => getActiveRide(), []);
   const active = usePolling(load, 10000);
   useEffect(() => {
-    setQuote(null);
+    setOptions([]);
+    setRoute(null);
     key.current = null;
   }, [pickup, destination, passengers]);
   useEffect(() => {
@@ -83,8 +82,13 @@ export default function BookRide() {
     setBusy(true);
     setError("");
     try {
-      const result = await createQuote({ pickup, destination, passengers });
-      setQuote(result.quote);
+      const result = await createQuoteOptions({
+        pickup,
+        destination,
+        passengers,
+      });
+      setOptions(result.quotes);
+      setRoute(result.route);
       key.current = crypto.randomUUID();
     } catch (e) {
       setError(e.message);
@@ -118,7 +122,8 @@ export default function BookRide() {
               type="button"
               className="text-button mobile-edit-trip"
               onClick={() => {
-                setQuote(null);
+                setOptions([]);
+                setRoute(null);
                 key.current = null;
               }}
             >
@@ -144,6 +149,9 @@ export default function BookRide() {
             <div className="booking-search-row">
               <LocationSearch
                 label="Pickup location"
+                placeholder="Pickup location"
+                leadingIcon={CircleDot}
+                minimal
                 value={pickup}
                 onChange={setPickup}
                 near={destination}
@@ -162,6 +170,9 @@ export default function BookRide() {
             <div className="booking-search-row">
               <LocationSearch
                 label="Destination"
+                placeholder="Dropoff location"
+                leadingIcon={Square}
+                minimal
                 value={destination}
                 onChange={setDestination}
                 near={pickup}
@@ -209,7 +220,7 @@ export default function BookRide() {
                 disabled={busy}
                 onChange={(e) => setPassengers(Number(e.target.value))}
               >
-                {[1, 2, 3, 4].map((n) => (
+                {[1, 2, 3, 4, 5, 6].map((n) => (
                   <option key={n} value={n}>
                     {n} {n === 1 ? "rider" : "riders"}
                   </option>
@@ -270,28 +281,45 @@ export default function BookRide() {
             </p>
             <h3>Recommended for you</h3>
             <div
-              className="selected-ride-option"
-              role="group"
-              aria-label="Selected ride: UberX"
+              role="radiogroup"
+              aria-label="Ride category"
+              className="ride-products"
             >
-              <span className="ride-car-art">
-                <CarFront size={58} strokeWidth={1.25} />
-              </span>
-              <div>
-                <h3>
-                  UberX{" "}
-                  <span>
-                    <Users size={13} />
-                    {passengers}
+              {options.map((option) => (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={quote.id === option.id}
+                  key={option.id}
+                  className={
+                    "ride-product" + (quote.id === option.id ? " selected" : "")
+                  }
+                  disabled={busy}
+                  onClick={() => {
+                    setSelectedType(option.rideType);
+                    key.current = crypto.randomUUID();
+                  }}
+                >
+                  <VehicleArt type={option.rideType} />
+                  <span className="ride-product-copy">
+                    <span className="ride-product-title">
+                      {option.product.name}
+                      <span className="ride-capacity">
+                        <Users size={13} />
+                        {option.product.capacity}
+                      </span>
+                    </span>
+                    <span className="ride-product-trip">
+                      {option.fare.durationMinutes} min trip ·{" "}
+                      {option.fare.distanceKm} km
+                    </span>
+                    <span className="ride-product-description">
+                      {option.product.description}
+                    </span>
                   </span>
-                </h3>
-                <p>
-                  About {quote.fare.durationMinutes} min ·{" "}
-                  {quote.fare.distanceKm} km
-                </p>
-                <small>Comfortable rides for up to 4</small>
-              </div>
-              <strong>{money(quote.fare.total)}</strong>
+                  <strong>{money(option.fare.total)}</strong>
+                </button>
+              ))}
             </div>
             {quote.fare.surgeMultiplier > 1 && (
               <Notice type="info">
@@ -337,7 +365,7 @@ export default function BookRide() {
               disabled={expired || Boolean(active.data?.ride)}
               onClick={request}
             >
-              Request UberX
+              Request {quote.product.name}
             </Button>
           </div>
         </section>
@@ -348,11 +376,7 @@ export default function BookRide() {
             <div className="route-map map-placeholder">Loading map…</div>
           }
         >
-          <RouteMap
-            pickup={pickup}
-            destination={destination}
-            route={quote?.route}
-          />
+          <RouteMap pickup={pickup} destination={destination} route={route} />
         </Suspense>
       </div>
       {editing && (

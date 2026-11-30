@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { validateVehicleSeats } from "@uber-clone/shared/ride-products";
 import type { Principal } from "@uber-clone/shared/http";
 import { ServiceError } from "@uber-clone/shared/errors";
 import {
@@ -148,6 +149,7 @@ export async function saveVehicle(
           "You can add up to 3 vehicles. Remove one before adding another.",
           409,
         );
+      let vehicleType = data.vehicleType ?? "car";
       const values = [
         data.make.trim(),
         data.model.trim(),
@@ -159,7 +161,7 @@ export async function saveVehicle(
       ];
       if (id) {
         const owned = await c.query(
-          "SELECT version FROM drivers.vehicles WHERE id=$1 AND user_id=$2",
+          "SELECT version,vehicle_type FROM drivers.vehicles WHERE id=$1 AND user_id=$2",
           [id, userId],
         );
         if (!owned.rowCount) throw new ServiceError("Vehicle not found.", 404);
@@ -168,15 +170,17 @@ export async function saveVehicle(
             "This vehicle changed in another tab. Reload before saving again.",
             409,
           );
+        vehicleType = data.vehicleType ?? owned.rows[0].vehicle_type;
       }
+      validateVehicleSeats(vehicleType, data.seats);
       const r = id
         ? await c.query(
-            `UPDATE drivers.vehicles SET make=$1,model=$2,color=$3,plate=$4,year=$5,seats=$6,version=version+1,updated_at=now() WHERE user_id=$7 AND id=$8 RETURNING ${vehicleColumns}`,
-            [...values, id],
+            `UPDATE drivers.vehicles SET make=$1,model=$2,color=$3,plate=$4,year=$5,seats=$6,vehicle_type=$9,version=version+1,updated_at=now() WHERE user_id=$7 AND id=$8 RETURNING ${vehicleColumns}`,
+            [...values, id, vehicleType],
           )
         : await c.query(
-            `INSERT INTO drivers.vehicles(make,model,color,plate,year,seats,user_id,is_active) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ${vehicleColumns}`,
-            [...values, count === 0],
+            `INSERT INTO drivers.vehicles(make,model,color,plate,year,seats,user_id,is_active,vehicle_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${vehicleColumns}`,
+            [...values, count === 0, vehicleType],
           );
       return r.rows[0];
     });

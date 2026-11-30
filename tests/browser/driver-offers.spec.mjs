@@ -72,6 +72,52 @@ test("driver receives offers across pages, sound plays once, ignore and expiry a
     expect(loginResponse.status()).toBe(200);
     Object.assign(user, await loginResponse.json());
     await expect(page).toHaveURL(/\/driver$/);
+    await page.goto("/driver/vehicles");
+    await page
+      .getByRole("button", { name: "Add vehicle", exact: true })
+      .first()
+      .click();
+    let vehicleDialog = page.getByRole("dialog");
+    await expect(vehicleDialog.getByLabel("Ride category")).toHaveValue("car");
+    for (const [type, seats] of [
+      ["bike", "1"],
+      ["auto", "3"],
+      ["sedan", "4"],
+      ["xl", "6"],
+    ]) {
+      await vehicleDialog.getByLabel("Ride category").selectOption(type);
+      await expect(
+        vehicleDialog.getByLabel("Passenger seats", { exact: true }),
+      ).toHaveValue(seats);
+    }
+    await vehicleDialog.getByLabel("Ride category").selectOption("auto");
+    await vehicleDialog.getByLabel("Make", { exact: true }).fill("Bajaj");
+    await vehicleDialog.getByLabel("Model", { exact: true }).fill("RE");
+    await vehicleDialog.getByLabel("Color", { exact: true }).fill("Green");
+    await vehicleDialog
+      .getByLabel("License plate", { exact: true })
+      .fill(randomUUID().replaceAll("-", "").slice(0, 12));
+    await vehicleDialog
+      .getByRole("button", { name: "Save vehicle", exact: true })
+      .click();
+    await expect(vehicleDialog).toBeHidden();
+    await expect(page.locator(".vehicle-card")).toContainText("Auto");
+    await page
+      .getByRole("button", { name: "Edit Bajaj RE", exact: true })
+      .click();
+    vehicleDialog = page.getByRole("dialog");
+    await expect(vehicleDialog.getByLabel("Ride category")).toHaveValue("auto");
+    await vehicleDialog
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Remove Bajaj RE", exact: true })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Remove vehicle", exact: true })
+      .click();
+    await expect(page.getByRole("dialog")).toBeHidden();
     await prepareDriver(user, { latitude: -75, longitude: 12 });
     await page.goto("/driver/vehicles");
     await expect(

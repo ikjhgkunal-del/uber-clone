@@ -1,3 +1,4 @@
+import VehicleArt from "../../components/common/VehicleArt";
 import { useState } from "react";
 import {
   CarFront,
@@ -29,9 +30,10 @@ const blank = {
   plate: "",
   year: new Date().getFullYear(),
   seats: 4,
+  vehicleType: "car",
 };
 export default function Vehicles() {
-  const { vehicles, availability, refresh } = useDriver();
+  const { vehicles, vehicleTypes, availability, refresh } = useDriver();
   const [editor, setEditor] = useState(null),
     [form, setForm] = useState(blank),
     [deleting, setDeleting] = useState(null),
@@ -58,6 +60,7 @@ export default function Vehicles() {
     try {
       await saveVehicle(
         {
+          vehicleType: form.vehicleType,
           make: form.make,
           model: form.model,
           color: form.color,
@@ -141,13 +144,14 @@ export default function Vehicles() {
           <article className="vehicle-card" key={v.id}>
             <div className="vehicle-card-top">
               <span className="vehicle-illustration">
-                <CarFront size={54} strokeWidth={1.3} />
+                <VehicleArt type={v.vehicleType} />
               </span>
               <div className="vehicle-details">
                 <h2>
                   {v.make} {v.model}
                 </h2>
                 <p>
+                  {vehicleTypes.find((t) => t.id === v.vehicleType)?.name} ·{" "}
                   {v.color} · {v.year} · {v.seats} passenger seats
                 </p>
                 <span className="plate-tag">{v.plate}</span>
@@ -237,6 +241,31 @@ export default function Vehicles() {
       >
         <form onSubmit={save}>
           {modalError && <Notice>{modalError}</Notice>}
+          <label className="field">
+            Ride category
+            <select
+              aria-label="Ride category"
+              value={form.vehicleType}
+              disabled={busy}
+              onChange={(e) => {
+                const type = e.target.value;
+                setForm({
+                  ...form,
+                  vehicleType: type,
+                  seats: vehicleTypes.find((t) => t.id === type).capacity,
+                });
+              }}
+            >
+              {vehicleTypes.map((type) => (
+                <option key={type.id} value={type.id}>
+                  {type.name} · up to {type.capacity} passengers
+                </option>
+              ))}
+            </select>
+            <small>
+              Requests are matched only to your active vehicle’s category.
+            </small>
+          </label>
           <div className="two-fields">
             <Input
               label="Make"
@@ -288,8 +317,11 @@ export default function Vehicles() {
               type="number"
               icon={Users}
               required
-              min={1}
-              max={8}
+              min={form.vehicleType === "xl" ? 6 : 1}
+              max={
+                vehicleTypes.find((t) => t.id === form.vehicleType)?.capacity ??
+                4
+              }
               {...field("seats")}
             />
           </div>

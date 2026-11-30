@@ -18,3 +18,5 @@ export const setDriverAvailability = (body) =>
 export const driverHeartbeat = () => request("/me/heartbeat", "POST");
 export const updateDriverLocation = (body) =>
   request("/me/location", "PUT", body);
+
+export const getVehicleTypes = () => request("/vehicle-types");

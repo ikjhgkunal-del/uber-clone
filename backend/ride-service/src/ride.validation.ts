@@ -15,7 +15,8 @@ export const quoteBody = {
   properties: {
     pickup: point,
     destination: point,
-    passengers: { type: "integer", minimum: 1, maximum: 4 },
+    passengers: { type: "integer", minimum: 1, maximum: 6 },
+    rideType: { type: "string", enum: ["car", "sedan", "xl", "auto", "bike"] },
   },
 };
 export const bookingBody = {

@@ -16,7 +16,10 @@ export default function PassengerLayout() {
   const { session, logout } = useAuth();
   const { pathname } = useLocation();
   const account = accountPage(pathname);
-  const mapPage = pathname === "/passenger" || pathname === "/passenger/book";
+  const mapPage =
+    pathname === "/passenger" ||
+    pathname === "/passenger/book" ||
+    /^\/passenger\/rides(?:\/|$)/.test(pathname);
   const [profile, setProfile] = useState(null),
     [places, setPlaces] = useState([]),
     [preferences, setPreferences] = useState(null),

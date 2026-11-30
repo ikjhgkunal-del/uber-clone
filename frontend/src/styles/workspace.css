@@ -1192,3 +1192,498 @@
     display: block;
   }
 }
+
+/* Product selection follows the three-column desktop booking workspace. */
+.app-header {
+  height: 64px;
+  flex-shrink: 0;
+}
+.app-wordmark .brand-wordmark {
+  width: 70px;
+  height: 27px;
+}
+.app-primary-nav a {
+  font-size: 14px;
+}
+.activity-link {
+  padding: 10px 15px;
+}
+.header-avatar {
+  width: 42px;
+  height: 42px;
+}
+.rider-search-card h1 {
+  font-size: 24px;
+}
+.rider-search-card input::placeholder {
+  color: #757575;
+  opacity: 1;
+}
+.rider-search-card .location-search-input {
+  font-size: 16px;
+}
+.rider-search-card .swap-button {
+  display: none;
+}
+.ride-products {
+  display: grid;
+  gap: 8px;
+  margin: 20px 0;
+}
+.ride-product {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  border: 2px solid transparent;
+  background: white;
+  border-radius: 12px;
+  padding: 18px 12px;
+  min-height: 110px;
+  width: 100%;
+  color: #111;
+  cursor: pointer;
+}
+.ride-product:hover {
+  background: #f7f7f7;
+}
+.ride-product.selected {
+  border-color: #111;
+}
+.ride-product:focus-visible {
+  outline: 3px solid #276ef1;
+  outline-offset: 2px;
+}
+.vehicle-art {
+  width: 76px;
+  height: 60px;
+  flex-shrink: 0;
+}
+.ride-product-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+.ride-product-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 20px;
+  font-weight: 500;
+}
+.ride-capacity {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 400;
+}
+.ride-product-trip {
+  font-size: 16px;
+}
+.ride-product-description {
+  font-size: 14px;
+  color: #5e5e5e;
+  line-height: 1.4;
+}
+.ride-product > strong {
+  font-size: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+@media (min-width: 1000px) {
+  .app-workspace:has(.rider-booking) {
+    height: 100dvh;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .app-workspace:has(.rider-booking) .app-workspace-body {
+    flex: 1;
+    min-height: 0;
+  }
+  .app-content.map-page-content:has(.rider-booking) {
+    height: 100%;
+    min-height: 0;
+    padding-top: 32px;
+    padding-bottom: 24px;
+  }
+  .rider-booking {
+    height: 100%;
+    min-height: 0;
+    grid-template-columns: clamp(250px, 20vw, 365px) minmax(0, 1fr);
+    gap: clamp(20px, 2.1vw, 40px);
+  }
+  .rider-booking.with-quote {
+    grid-template-columns:
+      clamp(250px, 20vw, 365px) minmax(320px, 1.2fr)
+      minmax(240px, 0.95fr);
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+    gap: clamp(20px, 2.1vw, 40px);
+  }
+  .with-quote .rider-search-column {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .with-quote .ride-selection {
+    grid-column: 2;
+    grid-row: 1;
+    height: 100%;
+    min-height: 0;
+  }
+  .with-quote .rider-map {
+    grid-column: 3;
+    grid-row: 1;
+    position: relative;
+  }
+  .rider-map,
+  .rider-map .route-map-wrap,
+  .rider-map .google-map-wrap,
+  .rider-map .route-map {
+    min-height: 0;
+    height: 100%;
+  }
+  .ride-selection-scroll {
+    min-height: 0;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+  .ride-selection-scroll > h2 {
+    font-size: 36px;
+  }
+  .ride-selection-scroll > h3 {
+    font-size: 24px;
+  }
+  .ride-request-bar {
+    flex-direction: row;
+    align-items: center;
+    padding: 14px;
+    gap: 12px;
+  }
+  .ride-request-bar .button {
+    width: auto;
+    min-width: 0;
+    font-size: 14px;
+  }
+  .rider-search-card {
+    padding: 18px;
+  }
+  .rider-search-card .button {
+    min-height: 52px;
+  }
+}
+@media (min-width: 1000px) and (max-width: 1350px) {
+  .app-content.map-page-content:has(.rider-booking) {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+  .ride-product {
+    gap: 8px;
+    padding: 16px 8px;
+  }
+  .ride-product .vehicle-art {
+    width: 52px;
+  }
+  .ride-product-title {
+    font-size: 18px;
+    gap: 5px;
+  }
+  .ride-product-trip,
+  .ride-product > strong {
+    font-size: 14px;
+  }
+  .ride-product-description {
+    font-size: 12px;
+  }
+  .ride-request-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .payment-method-link {
+    max-width: none;
+  }
+  .ride-request-bar .button {
+    width: 100%;
+  }
+}
+@media (max-width: 650px) {
+  .app-header {
+    height: 60px;
+  }
+  .ride-product {
+    padding: 16px 8px;
+    gap: 10px;
+    min-height: 106px;
+  }
+  .ride-product .vehicle-art {
+    width: 58px;
+  }
+  .ride-product-title {
+    font-size: 18px;
+  }
+  .ride-product-trip {
+    font-size: 14px;
+  }
+  .ride-product-description {
+    font-size: 12px;
+  }
+  .ride-product > strong {
+    font-size: 16px;
+  }
+}
+@media (max-width: 360px) {
+  .ride-product .vehicle-art {
+    width: 44px;
+  }
+  .ride-product-title {
+    font-size: 16px;
+  }
+  .ride-product > strong {
+    font-size: 14px;
+  }
+}
+
+/* Keep navigation available throughout long account and trip pages. */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 600;
+}
+.passenger-trip {
+  min-width: 0;
+}
+.passenger-trip .trip-grid {
+  grid-template-columns: clamp(290px, 24vw, 380px) minmax(0, 1fr);
+  gap: 40px;
+  height: 100%;
+  min-height: 0;
+}
+.passenger-trip .trip-info {
+  border: 1px solid #dedede;
+  border-radius: 14px;
+  padding: 20px;
+  min-height: 0;
+}
+.passenger-trip .page-intro {
+  margin: 0 0 20px;
+  display: block;
+}
+.passenger-trip .page-intro h1 {
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.5px;
+  margin: 0 0 10px;
+}
+.passenger-trip .page-intro p {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+  color: #5e5e5e;
+}
+.passenger-trip .page-intro .ride-state,
+.passenger-trip .page-intro .eyebrow {
+  display: none;
+}
+.passenger-trip .trip-info > .eyebrow {
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #666;
+  margin: 12px 0;
+}
+.passenger-trip .trip-points {
+  border: 0;
+  padding: 16px 0;
+  gap: 24px;
+  position: relative;
+}
+.passenger-trip .trip-points strong {
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 400;
+}
+.passenger-trip .trip-points small {
+  font-size: 12px;
+}
+.passenger-trip .trip-points > div {
+  align-items: flex-start;
+}
+.passenger-trip .trip-points > div > svg {
+  margin-top: 3px;
+}
+.passenger-trip .searching-driver {
+  padding: 0;
+  margin: 16px 0 24px;
+  border: 0;
+  background: none;
+}
+.passenger-trip .searching-driver > strong,
+.passenger-trip .searching-driver > small,
+.passenger-trip .search-pulse {
+  display: none;
+}
+.passenger-trip .searching-driver::after {
+  content: "";
+  display: block;
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #eee 0 30%, #276ef1 45% 55%, #eee 70%);
+  background-size: 250% 100%;
+  animation: trip-search 2s ease-in-out infinite;
+  width: 100%;
+}
+@keyframes trip-search {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .passenger-trip .searching-driver::after {
+    animation: none;
+  }
+}
+.trip-fare-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 0 12px;
+}
+.trip-fare-summary strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 500;
+}
+.trip-fare-summary span {
+  display: block;
+  font-size: 13px;
+  color: #666;
+  margin-top: 5px;
+}
+.trip-fare-disclosure,
+.trip-reference {
+  font-size: 13px;
+  color: #5e5e5e;
+  margin: 12px 0;
+}
+.trip-fare-disclosure summary,
+.trip-reference summary {
+  cursor: pointer;
+  padding: 8px 0;
+}
+.passenger-trip .cancel-trip {
+  width: 100%;
+  padding: 16px;
+  background: #f5f5f5;
+  color: #e00034;
+  border-radius: 8px;
+  text-align: center;
+  text-decoration: none;
+  margin-top: 18px;
+}
+.passenger-trip .dialog-actions {
+  flex-direction: column;
+  margin-top: 20px;
+  gap: 10px;
+}
+.passenger-trip .dialog-actions .button {
+  width: 100%;
+  min-height: 48px;
+}
+.passenger-trip .trip-map {
+  height: 100%;
+  min-height: 0;
+  position: relative;
+  top: 0;
+}
+.passenger-trip .trip-map .route-map-wrap,
+.passenger-trip .trip-map .google-map-wrap,
+.passenger-trip .trip-map .route-map {
+  height: 100%;
+  min-height: 0;
+  border-radius: 14px;
+}
+.passenger-trip .trip-map .notice {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  right: 16px;
+  z-index: 10;
+  background: white;
+}
+@media (min-width: 1000px) {
+  .app-workspace:has(.passenger-trip) {
+    height: 100dvh;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .app-workspace:has(.passenger-trip) .app-workspace-body {
+    flex: 1;
+    min-height: 0;
+  }
+  .app-content.map-page-content:has(.passenger-trip) {
+    height: 100%;
+    min-height: 0;
+    max-width: none;
+    padding: 32px clamp(24px, 3.8vw, 72px) 24px;
+  }
+  .passenger-trip {
+    height: 100%;
+    min-height: 0;
+  }
+  .passenger-trip .trip-info {
+    max-height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+@media (max-width: 999px) {
+  .app-content.map-page-content:has(.passenger-trip) {
+    height: auto;
+    min-height: 0;
+  }
+  .passenger-trip .trip-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .passenger-trip .trip-map {
+    grid-row: 1;
+    height: 38dvh;
+    min-height: 240px;
+  }
+  .passenger-trip .trip-info {
+    grid-row: 2;
+  }
+}
+@media (max-width: 650px) {
+  .app-content.map-page-content:has(.passenger-trip) {
+    padding: 0 0 28px;
+  }
+  .passenger-trip .trip-grid {
+    gap: 0;
+  }
+  .passenger-trip .trip-info {
+    position: relative;
+    margin-top: -16px;
+    border-radius: 20px 20px 0 0;
+    border: 0;
+    background: white;
+    padding: 24px 20px;
+    z-index: 10;
+  }
+  .passenger-trip .trip-map .route-map {
+    border-radius: 0;
+  }
+}
+
+.passenger-trip .dialog-actions > .button {flex:none;flex-basis:auto;min-height:48px;font-size:14px;}
+.passenger-trip .cancel-trip {justify-content:center;}

@@ -1,5 +1,38 @@
+@font-face {
+  font-family: "Uber Move Text";
+  src: url("https://tb-static.uber.com/prod/uber-static/UberMoveText-Regular.woff2")
+    format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Uber Move Text";
+  src: url("https://tb-static.uber.com/prod/uber-static/UberMoveText-Medium.woff2")
+    format("woff2");
+  font-weight: 500 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Uber Move";
+  src: url("https://tb-static.uber.com/prod/uber-static/UberMove-Medium.woff2")
+    format("woff2");
+  font-weight: 400 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Uber Move";
+  src: url("https://tb-static.uber.com/prod/uber-static/UberMove-Bold.woff2")
+    format("woff2");
+  font-weight: 600 900;
+  font-display: swap;
+}
+h1,
+h2,
+h3 {
+  font-family: "Uber Move", Arial, sans-serif;
+}
 :root {
-  font-family: Inter, Arial, Helvetica, sans-serif;
+  font-family: "Uber Move Text", Arial, Helvetica, sans-serif;
   color: #000;
   background: #fff;
   font-synthesis: none;

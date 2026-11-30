@@ -90,7 +90,7 @@ const input = {
   },
   passengers: 1,
 };
-async function driver() {
+async function driver(vehicleType = "car") {
   const u = await identity("driver");
   assert.equal(
     (
@@ -115,7 +115,8 @@ async function driver() {
           color: "Black",
           plate: randomBytes(6).toString("hex"),
           year: 2024,
-          seats: 4,
+          seats: { car: 4, sedan: 4, xl: 6, auto: 3, bike: 1 }[vehicleType],
+          vehicleType,
         },
         "POST",
       )
@@ -292,9 +293,9 @@ test("ride quotes, idempotency, matching, reservations, lifecycle, history and f
       concurrent.map((r) => r.body).join(" "),
     );
     let ride = concurrent[0].json().ride;
-    assert.equal((await req(null, '/' + ride.id + '/route')).statusCode, 401);
-    assert.equal((await req(b, '/' + ride.id + '/route')).statusCode, 404);
-    assert.equal((await req(a, '/' + ride.id + '/route')).json().route, null);
+    assert.equal((await req(null, "/" + ride.id + "/route")).statusCode, 401);
+    assert.equal((await req(b, "/" + ride.id + "/route")).statusCode, 404);
+    assert.equal((await req(a, "/" + ride.id + "/route")).json().route, null);
     assert.equal(ride.id, concurrent[1].json().ride.id);
     assert.equal((await req(a, "/active")).json().ride.id, ride.id);
     assert.equal((await req(b, "/" + ride.id)).statusCode, 404);
@@ -685,6 +686,129 @@ test("ride quotes, idempotency, matching, reservations, lifecycle, history and f
       (await req(a, "/history?cursor=" + page1.nextCursor)).statusCode,
       400,
     );
+
+    // Five categories use stored quote IDs and exclusively match the active vehicle category.
+    for (const oldDriver of [d, otherDriver]) await redis.del(onlineKey(oldDriver.id));
+    const categoryCustomer = await identity();
+    const categoryDrivers = {};
+    for (const type of ["car", "sedan", "xl", "auto", "bike"])
+      categoryDrivers[type] = await driver(type);
+    const optionsResponse = await req(
+      categoryCustomer,
+      "/quote-options",
+      input,
+    );
+    assert.equal(optionsResponse.statusCode, 201, optionsResponse.body);
+    const options = optionsResponse.json().quotes;
+    assert.equal(options.length, 5);
+    assert.equal(new Set(options.map((q) => q.fare.total)).size, 5);
+    assert.equal(
+      (
+        await req(categoryCustomer, "/quote-options", {
+          ...input,
+          passengers: 6,
+        })
+      ).json().quotes[0].rideType,
+      "xl",
+    );
+    assert.equal(
+      (
+        await req(categoryCustomer, "/quote-options", {
+          ...input,
+          passengers: 6,
+        })
+      ).json().quotes.length,
+      1,
+    );
+    assert.equal(
+      (
+        await req(categoryCustomer, "/quotes", {
+          ...input,
+          rideType: "auto",
+          passengers: 4,
+        })
+      ).statusCode,
+      400,
+    );
+    for (const type of ["auto", "bike", "sedan", "xl", "car"]) {
+      const q = options.find((q) => q.rideType === type);
+      const booked = await req(
+        categoryCustomer,
+        "/",
+        { quoteId: q.id },
+        "POST",
+        { "idempotency-key": randomUUID() },
+      );
+      assert.equal(booked.statusCode, 201, booked.body);
+      const ride = booked.json().ride;
+      assert.equal(ride.rideType, type);
+      assert.equal(ride.fare.total, q.fare.total);
+      await matchRide(ride.id);
+      const assigned = (
+        await pool.query(
+          "SELECT driver_id FROM rides.offers WHERE ride_id=$1 AND status='pending'",
+          [ride.id],
+        )
+      ).rows;
+      assert.ok(assigned.length > 0);
+      const categories = (
+        await pool.query(
+          "SELECT vehicle_type FROM drivers.vehicles WHERE user_id=ANY($1::uuid[]) AND is_active",
+          [assigned.map((o) => o.driver_id)],
+        )
+      ).rows;
+      assert.ok(categories.every((v) => v.vehicle_type === type));
+      for (const other of Object.keys(categoryDrivers).filter(
+        (t) => t !== type,
+      ))
+        assert.equal(
+          (await req(categoryDrivers[other], "/offers"))
+            .json()
+            .offers.some((o) => o.id === ride.id),
+          false,
+        );
+      const accepted = await req(
+        categoryDrivers[type],
+        "/" + ride.id + "/accept",
+        {},
+      );
+      assert.equal(accepted.statusCode, 200, accepted.body);
+      assert.equal(accepted.json().ride.driver.vehicle.vehicleType, type);
+      const cancelled = await req(categoryCustomer, "/" + ride.id + "/cancel", {
+        version: accepted.json().ride.version,
+        reason: "Category test complete",
+      });
+      assert.equal(cancelled.statusCode, 200, cancelled.body);
+      await releaseEnded();
+    }
+    // Category changes between dispatch and acceptance must fail without leaking a reservation.
+    const raceRide = await booking(categoryCustomer, {
+      ...input,
+      rideType: "auto",
+    });
+    await matchRide(raceRide.id);
+    await pool.query(
+      "UPDATE drivers.vehicles SET vehicle_type='car' WHERE user_id=$1",
+      [categoryDrivers.auto.id],
+    );
+    assert.equal(
+      (await req(categoryDrivers.auto, "/offers")).json().offers.length,
+      0,
+    );
+    assert.equal(
+      (await req(categoryDrivers.auto, "/" + raceRide.id + "/accept", {}))
+        .statusCode,
+      409,
+    );
+    assert.equal(
+      (await dreq(categoryDrivers.auto, "/me/availability")).json().availability
+        .activeRideId,
+      null,
+    );
+    await req(categoryCustomer, "/" + raceRide.id + "/cancel", {
+      version: raceRide.version,
+      reason: "Category race complete",
+    });
     await pool.query("UPDATE auth.sessions SET revoked_at=now() WHERE id=$1", [
       a.sid,
     ]);

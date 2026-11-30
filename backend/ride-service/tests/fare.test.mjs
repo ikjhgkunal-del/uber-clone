@@ -34,7 +34,7 @@ test("upfront demo model: minimum, bounded local surge, extras and integer round
   assert.equal(regular.durationMinutes, 3);
   assert.equal(regular.minimumAdjustment, 1200);
   assert.equal(regular.total, 9000);
-  assert.equal(regular.pricingVersion, "upfront-demo-v2");
+  assert.equal(regular.pricingVersion, "upfront-demo-v3");
   assert.deepEqual(
     [0, 1, 2, 3, 4, 20].map((demand) =>
       surgeBasisPoints({ demand, supply: 1 }),
@@ -107,4 +107,33 @@ test("server tariff configuration rejects invalid and overflowing values", () =>
     if (original === undefined) delete process.env.SIM_FARE_BASE_PAISE;
     else process.env.SIM_FARE_BASE_PAISE = original;
   }
+});
+
+test("vehicle categories have distinct canonical fares and passenger capacities", () => {
+  const types = ["bike", "auto", "car", "sedan", "xl"];
+  const fares = types.map((rideType) =>
+    estimate({ ...input, rideType }, { demand: 1, supply: 1 }, tariff),
+  );
+  for (let i = 1; i < fares.length; i++)
+    assert.ok(fares[i].total > fares[i - 1].total);
+  assert.deepEqual(
+    fares.map((f) => f.rideType),
+    types,
+  );
+  assert.equal(
+    estimate({ ...input, rideType: "xl", passengers: 6 }).rideName,
+    "UberXL",
+  );
+  for (const [rideType, passengers] of [
+    ["bike", 2],
+    ["auto", 4],
+    ["car", 5],
+    ["sedan", 5],
+    ["xl", 7],
+  ])
+    assert.throws(
+      () => estimate({ ...input, rideType, passengers }),
+      /category|passenger/i,
+    );
+  assert.throws(() => estimate({ ...input, rideType: "unknown" }), /category/i);
 });

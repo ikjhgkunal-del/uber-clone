@@ -2,7 +2,7 @@ import { subscribeRide } from "../../services/socket";
 import PaymentStatus from "./PaymentStatus";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { CarFront, Clock3, Navigation, Check } from "lucide-react";
+import { CarFront, Clock3, Navigation, Check, CreditCard } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { getActiveRide, getRide, rideAction } from "../../services/ride.api";
 import usePolling from "../../hooks/usePolling";
@@ -14,6 +14,7 @@ import {
   FareDetails,
   DriverCard,
   statusLabel,
+  money,
 } from "./RideDetails";
 import "../../styles/rides.css";
 const RouteMap = lazy(() => import("./RouteMap"));
@@ -108,7 +109,7 @@ export default function ActiveTrip({ onDriverChange }) {
     arrived: ["start", "Start trip"],
     in_progress: ["complete", "Complete trip"],
   }[ride.status];
-  return (
+  const tripSummary = (
     <>
       <div className="page-intro page-intro-actions">
         <div>
@@ -118,7 +119,7 @@ export default function ActiveTrip({ onDriverChange }) {
           <h1>{statusLabel[ride.status]}</h1>
           <p>
             {ride.status === "searching"
-              ? "We’re looking for an available driver within 10 km. Offers last 20 seconds; the search lasts up to 90 seconds."
+              ? "We’re confirming an available driver nearby."
               : ride.status === "no_driver"
                 ? "No driver accepted in time. Try again when a driver is online nearby."
                 : ride.status === "cancelled"
@@ -127,7 +128,7 @@ export default function ActiveTrip({ onDriverChange }) {
                     ? "You’ve arrived. No real payment was charged."
                     : role === "driver"
                       ? "Move the demo car toward the next stop, then advance the trip."
-                      : "Your driver’s simulated location and trip status update automatically."}
+                      : "Meet your driver at the pickup point. Follow your trip on the map."}
           </p>
         </div>
         <span className={"ride-state " + ride.status}>
@@ -145,8 +146,17 @@ export default function ActiveTrip({ onDriverChange }) {
       )}
       {actionError && <Notice>{actionError}</Notice>}
       {message && <Notice type="success">{message}</Notice>}
+    </>
+  );
+  return (
+    <section
+      className={role === "passenger" ? "passenger-trip" : "driver-trip"}
+      aria-label="Ride status"
+    >
+      {role === "driver" && tripSummary}
       <div className="trip-grid">
         <div className="trip-info">
+          {role === "passenger" && tripSummary}
           {ride.status === "searching" && (
             <div className="searching-driver">
               <div className="search-pulse">
@@ -229,7 +239,23 @@ export default function ActiveTrip({ onDriverChange }) {
               )}
             </div>
           )}
-          <FareDetails fare={ride.fare} />
+          {role === "passenger" ? (
+            <>
+              <div className="trip-fare-summary">
+                <CreditCard size={24} />
+                <div>
+                  <strong>{money(ride.fare.total)}</strong>
+                  <span>{ride.fare.rideName ?? "Uber Go"} · Demo payment</span>
+                </div>
+              </div>
+              <details className="trip-fare-disclosure">
+                <summary>Fare details</summary>
+                <FareDetails fare={ride.fare} />
+              </details>
+            </>
+          ) : (
+            <FareDetails fare={ride.fare} />
+          )}
           {ride.status === "completed" && <PaymentStatus rideId={ride.id} />}
           {ride.cancellationReason && (
             <p className="muted-caption">
@@ -268,11 +294,15 @@ export default function ActiveTrip({ onDriverChange }) {
               </Link>
             </div>
           )}
-          <p className="muted-caption">
-            Ride ID · {ride.id}
-            <br />
-            Updates refresh every 3 seconds. All travel and fares are simulated.
-          </p>
+          <details className="trip-reference">
+            <summary>Trip information</summary>
+            <p className="muted-caption">
+              Ride ID · {ride.id}
+              <br />
+              Updates refresh every 3 seconds. All travel and fares are
+              simulated.
+            </p>
+          </details>
         </div>
         <div className="trip-map">
           <Suspense
@@ -348,6 +378,6 @@ export default function ActiveTrip({ onDriverChange }) {
           </Button>
         </div>
       </Modal>
-    </>
+    </section>
   );
 }

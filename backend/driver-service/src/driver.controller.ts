@@ -7,6 +7,7 @@ import type {
   VehicleInput,
   Coordinates,
 } from "./driver.model.js";
+import { publicProducts } from "@uber-clone/shared/ride-products";
 export async function driverRoutes(app: FastifyInstance) {
   const authorize = requireIdentity("driver");
   app.addHook("preHandler", async (r, p) => {
@@ -16,6 +17,7 @@ export async function driverRoutes(app: FastifyInstance) {
   app.get("/me", async (r) => ({
     profile: await service.getProfile(r.principal),
   }));
+  app.get("/vehicle-types", async () => ({ vehicleTypes: publicProducts() }));
   app.put<{ Body: ProfileInput }>(
     "/me",
     { schema: { body: schema.profileBody } },

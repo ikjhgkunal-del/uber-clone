@@ -83,6 +83,66 @@ test("driver onboarding, owned vehicles, availability leases and location throug
       b = await identity(),
       customer = await identity("customer"),
       unverified = await identity("driver", false);
+    const categoryOwner = await identity();
+    const types = (await req(categoryOwner, "/vehicle-types")).json()
+      .vehicleTypes;
+    assert.deepEqual(
+      types.map((t) => t.id),
+      ["car", "auto", "bike", "sedan", "xl"],
+    );
+    for (const [vehicleType, seats] of [
+      ["bike", 2],
+      ["auto", 4],
+      ["xl", 4],
+      ["unknown", 4],
+    ]) {
+      const rejected = await req(
+        categoryOwner,
+        "/me/vehicles",
+        { ...makeVehicle(), vehicleType, seats },
+        "POST",
+      );
+      assert.equal(rejected.statusCode, 400, rejected.body);
+    }
+    for (const [vehicleType, seats] of [
+      ["bike", 1],
+      ["auto", 3],
+      ["sedan", 4],
+      ["xl", 6],
+    ]) {
+      const created = await req(
+        categoryOwner,
+        "/me/vehicles",
+        { ...makeVehicle(), vehicleType, seats },
+        "POST",
+      );
+      assert.equal(created.statusCode, 201, created.body);
+      const vehicle = created.json().vehicle;
+      assert.equal(vehicle.vehicleType, vehicleType);
+      const updated = await req(categoryOwner, "/me/vehicles/" + vehicle.id, {
+        ...makeVehicle(),
+        plate: vehicle.plate,
+        seats,
+        version: vehicle.version,
+      });
+      assert.equal(updated.statusCode, 200, updated.body);
+      assert.equal(
+        updated.json().vehicle.vehicleType,
+        vehicleType,
+        "Legacy edits must preserve the category",
+      );
+      assert.equal(
+        (
+          await req(
+            categoryOwner,
+            "/me/vehicles/" + vehicle.id,
+            undefined,
+            "DELETE",
+          )
+        ).statusCode,
+        200,
+      );
+    }
     assert.equal((await req(null, "/me")).statusCode, 401);
     assert.equal((await req(customer, "/me")).statusCode, 403);
     assert.equal((await req(a, "/me")).json().profile.name, "Test Driver");

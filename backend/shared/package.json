@@ -22,6 +22,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "exports": {
+    "./ride-products": {
+      "types": "./dist/ride-products.d.ts",
+      "default": "./dist/ride-products.js"
+    },
     "./database": {
       "types": "./dist/database.d.ts",
       "default": "./dist/database.js"
@@ -49,6 +53,10 @@
     "./metrics": {
       "types": "./dist/metrics.d.ts",
       "default": "./dist/metrics.js"
+    },
+    "./kafka": {
+      "types": "./dist/kafka.d.ts",
+      "default": "./dist/kafka.js"
     }
   }
 }
