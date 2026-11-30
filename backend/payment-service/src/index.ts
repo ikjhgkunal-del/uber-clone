@@ -1,3 +1,5 @@
+import { startPaymentPublisher } from "./payment.publisher.js";
+import { kafkaEnabled } from "@uber-clone/shared/kafka";
 import { queueSamples } from "@uber-clone/shared/metrics";
 import { notificationSourceRoutes } from "./notification.routes.js";
 import { createServiceApp } from "@uber-clone/shared/http";
@@ -19,8 +21,9 @@ export async function buildApp() {
     },
     () =>
       queueSamples(pool, {
-        payment_notifications:
-          "SELECT count(*) AS pending, coalesce(extract(epoch FROM now()-min(created_at)),0) AS oldest_seconds FROM payments.attempts WHERE notification_delivered_at IS NULL",
+        payment_notifications: kafkaEnabled()
+          ? "SELECT count(*) AS pending, coalesce(extract(epoch FROM now()-min(created_at)),0) AS oldest_seconds FROM payments.attempts WHERE published_at IS NULL"
+          : "SELECT count(*) AS pending, coalesce(extract(epoch FROM now()-min(created_at)),0) AS oldest_seconds FROM payments.attempts WHERE notification_delivered_at IS NULL",
       }),
   );
   await app.register(paymentInternalRoutes);
@@ -32,8 +35,9 @@ if (process.env.SERVICE_TEST_MODE !== "true") {
   await runMigrations(pool, "payments");
   const app = await buildApp();
   const stop = startConsumer(app.log);
+  const stopPublisher = startPaymentPublisher(app.log);
   app.addHook("onClose", async () => {
-    await stop();
+    await Promise.all([stop(), stopPublisher()]);
     await pool.end();
   });
   await app.listen({ host: "0.0.0.0", port: Number(process.env.PORT ?? 3005) });

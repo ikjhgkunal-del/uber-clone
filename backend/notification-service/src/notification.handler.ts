@@ -1,3 +1,4 @@
+import { kafkaEnabled } from "@uber-clone/shared/kafka";
 import { createHash } from "node:crypto";
 import { ServiceError } from "@uber-clone/shared/errors";
 import type { FastifyBaseLogger } from "fastify";
@@ -47,7 +48,9 @@ export function startWorker(log: FastifyBaseLogger) {
     if (stopped || busy) return;
     busy = true;
     try {
-      for (const source of ["rides", "payments"] as const) {
+      for (const source of kafkaEnabled()
+        ? []
+        : (["rides", "payments"] as const)) {
         if (stopped) break;
         try {
           await syncSource(source);

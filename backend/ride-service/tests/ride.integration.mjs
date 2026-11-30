@@ -1,9 +1,9 @@
+process.env.EVENT_TRANSPORT = "http";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 process.env.SERVICE_TEST_MODE = "true";
 process.env.AUTH_TEST_MODE = "true";
-process.env.RIDE_EVENTS_ENABLED = "false";
 process.env.ROUTING_PROVIDER = "demo";
 process.env.DATABASE_URL = process.env.DATABASE_URL.replace(
   "@postgres:",

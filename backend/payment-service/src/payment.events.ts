@@ -1,4 +1,8 @@
-import { Kafka, logLevel, type Consumer } from "kafkajs";
+import {
+  kafkaEnabled,
+  rideTopic,
+  startKafkaConsumer,
+} from "@uber-clone/shared/kafka";
 import { createHash } from "node:crypto";
 import { pool } from "./payment.model.js";
 import { processCompletion } from "./payment.service.js";
@@ -13,7 +17,12 @@ export async function handleMessage(
     await reject("invalid_json");
     return;
   }
-  if (!value || typeof value !== "object") {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    (value.schemaVersion != null && value.schemaVersion !== 1)
+  ) {
     await reject("invalid_event");
     return;
   }
@@ -37,7 +46,7 @@ export async function handleMessage(
     });
   } catch (e) {
     const status = (e as { statusCode?: number }).statusCode;
-    if (status && status >= 400 && status < 500) {
+    if (status && status >= 400 && status < 500 && status !== 429) {
       await reject("completion_rejected_" + status);
       return;
     }
@@ -59,64 +68,13 @@ export async function handleMessage(
 export function startConsumer(log: {
   warn: (data: object, message: string) => void;
 }) {
-  let consumer: Consumer | null = null,
-    stopped = false,
-    timer: ReturnType<typeof setTimeout> | null = null,
-    connecting: Promise<void> | null = null;
-  async function connect() {
-    try {
-      consumer = new Kafka({
-        clientId: "payment-service",
-        brokers: (process.env.KAFKA_BROKERS ?? "kafka:19092").split(","),
-        logLevel: logLevel.NOTHING,
-        connectionTimeout: 3000,
-        retry: { retries: 2 },
-      }).consumer({
-        groupId: process.env.PAYMENT_CONSUMER_GROUP ?? "uber-clone-payments-v1",
-      });
-      await consumer.connect();
-      if (stopped) {
-        await consumer.disconnect();
-        return;
-      }
-      await consumer.subscribe({
-        topic: process.env.RIDE_EVENTS_TOPIC ?? "ride-events",
-        fromBeginning: true,
-      });
-      consumer.on(consumer.events.CRASH, () => {
-        if (!stopped) schedule();
-      });
-      await consumer.run({
-        eachMessage: async ({ topic, partition, message }) => {
-          await handleMessage(message.value?.toString() ?? "", {
-            topic,
-            partition,
-            offset: message.offset,
-          });
-        },
-      });
-    } catch {
-      if (!stopped) {
-        log.warn({}, "Payment event consumer will retry connection");
-        schedule();
-      }
-    }
-  }
-  function schedule() {
-    if (timer || stopped) return;
-    timer = setTimeout(() => {
-      timer = null;
-      connecting = (async () => {
-        await consumer?.disconnect().catch(() => {});
-        await connect();
-      })();
-    }, 3000);
-  }
-  if (process.env.PAYMENT_EVENTS_ENABLED === "true") connecting = connect();
-  return async () => {
-    stopped = true;
-    if (timer) clearTimeout(timer);
-    await connecting;
-    await consumer?.disconnect();
-  };
+  if (!kafkaEnabled())
+    return async () => {};
+  return startKafkaConsumer(
+    "payment-service",
+    process.env.PAYMENT_CONSUMER_GROUP ?? "uber-clone-payments-v1",
+    [rideTopic()],
+    handleMessage,
+    log,
+  );
 }

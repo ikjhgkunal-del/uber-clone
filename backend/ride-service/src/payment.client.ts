@@ -1,7 +1,9 @@
+import { kafkaEnabled } from "@uber-clone/shared/kafka";
 import { internalRequest } from "@uber-clone/shared/internal";
 import { pool } from "./ride.model.js";
 export async function deliverPaymentEvents() {
-  if (process.env.PAYMENT_DELIVERY_ENABLED === "false") return;
+  if (kafkaEnabled() || process.env.PAYMENT_DELIVERY_ENABLED === "false")
+    return;
   const pending = (
     await pool.query(
       "SELECT id,ride_id FROM rides.events WHERE type='ride.completed' AND payment_delivered_at IS NULL ORDER BY created_at,id LIMIT 20",

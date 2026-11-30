@@ -45,7 +45,7 @@ The website supports mobile, tablet and desktop layouts. Rider home opens direct
 | Backend | Node.js, TypeScript, Fastify |
 | Database | PostgreSQL |
 | Availability and location cache | Redis |
-| Optional event transport | Kafka |
+| Asynchronous event transport | Kafka |
 | Local email testing | Mailpit |
 | Infrastructure | Docker Compose, Nginx |
 | Monitoring | Prometheus, Grafana, `@prometheus-io/client` |
@@ -62,11 +62,11 @@ The website supports mobile, tablet and desktop layouts. Rider home opens direct
 | Realtime | 3006 | Authorized WebSocket updates | No separate database |
 | Notification | 3007 | Inbox, read state and email delivery jobs | `notifications` schema |
 
-The local database is named `uber_clone`. Each database-owning service has its own schema. Business code calls other services through HTTP instead of reading their tables directly. Foreign keys stay within a service's schema.
+The local database is named `uber_clone`. Each database-owning service has its own schema. Business code uses authenticated HTTP contracts for immediate reads/actions and Kafka for asynchronous events, instead of reading other services’ tables directly. Foreign keys stay within a service's schema.
 
 Nginx exposes the application at port 8080. It routes `/api/...` requests to the relevant backend and upgrades `/ws` connections. Backend ports stay inside the Docker network. PostgreSQL and Redis also have localhost-only ports for development tools and tests.
 
-Ride events and payment attempts provide durable delivery records. HTTP delivery works without Kafka; Kafka can also carry ride completion events to Payment Service. Consumers handle duplicate delivery through event IDs and database constraints.
+Ride events and payment attempts act as transactional outboxes. By default, Ride Service publishes to Kafka, Payment Service consumes completions and publishes payment results, and Notification Service consumes both streams. Consumers deduplicate event IDs through database constraints. `EVENT_TRANSPORT=http` is an explicit alternative transport; Kafka mode disables HTTP event delivery and notification-source polling.
 
 ```text
 backend/
@@ -150,13 +150,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 docker compose up -d --build
 ```
 
-The default stack runs eleven containers, including the frontend, six backend services, PostgreSQL, Redis, Nginx and Mailpit. Payment Service and Kafka are optional to keep local resource use lower.
-
-To include payments without Kafka, run this after the default stack has started:
-
-```powershell
-docker compose up -d --no-deps --build payment-service
-```
+The default stack includes all seven backend services, frontend, PostgreSQL, Redis, Nginx, Kafka and Mailpit (thirteen running containers). A short-lived Kafka volume initializer exits after preparing permissions. Kafka uses a persistent volume and a 128–256 MB JVM heap.
 
 Open [http://localhost:8080](http://localhost:8080). There is no separate frontend/backend start command when using Docker. Database migrations run automatically at service startup.
 
@@ -193,8 +187,8 @@ docker compose logs -f ride-service
 # Rebuild only a changed service
 docker compose up -d --no-deps --build ride-service
 
-# Stop the base and optional full-profile services; keep database volumes
-docker compose --profile full stop
+# Stop application services; keep database volumes
+docker compose stop
 ```
 
 Monitoring is separate. If you started it, also run `npm run monitoring:stop`. Starting the default stack does not stop optional containers that were already running.
@@ -295,7 +289,7 @@ References: [upfront pricing](https://www.uber.com/us/en/marketplace/pricing/upf
 
 ### Payments
 
-Completed rides produce one simulated collection. Cancelled and unmatched rides do not. Ride Service retries completion-event delivery every five seconds without blocking matching. Payment Service fetches the canonical ride amount through an internal API instead of trusting a browser or event-supplied price.
+Completed rides produce one simulated collection. Cancelled and unmatched rides do not. Ride Service publishes pending outbox events approximately every two seconds. Payment Service consumes `ride.completed` from Kafka and fetches the canonical ride amount through an internal API instead of trusting a browser or event-supplied price. Payment attempts form a second outbox, published to `payment-events`. In explicit HTTP mode, the original five-second completion delivery worker is used instead.
 
 Passengers choose Demo card ending 4242 or Demo UPI. Successful payments have printable/downloadable receipts. Failed payments require an explicit retry with the current version and an idempotency key; replaying a completion event does not retry a decline. Transactions, unique constraints and an inbox prevent duplicate attempts across delivery, replay and concurrent requests.
 
@@ -311,7 +305,7 @@ Tokens are sent in the first frame, not in URLs or browser storage. The service 
 
 Both accounts have a persistent inbox with read/unread state, filters, pagination and links to owned trips/payments. The inbox refreshes every ten seconds while visible; navigation counts refresh every fifteen seconds and after read actions.
 
-Notification Service pulls up to fifty pending records per source every three seconds. It saves recipient messages before acknowledging the source. `(source, event_id, user_id)` is unique, so replay does not create another message or email job. Existing events are backfilled once. Invalid events retain only their source ID and a payload hash in quarantine.
+Notification Service consumes `ride-events` and `payment-events` in its own consumer group. It commits Kafka offsets after storing messages. `(source, event_id, user_id)` is unique, so replay does not create another message or email job. Malformed/unsupported messages are recorded in `notifications.kafka_rejections` using topic, partition, offset, reason and payload hash; database/network failures retry without intentionally advancing the failed offset. In HTTP mode, pending records are polled and acknowledged every three seconds instead. The email worker runs independently of either transport.
 
 Email is off by default and has separate SMTP settings from Auth. Enabling it also requires a verified user's opt-in. Old events do not produce backfill emails. Failed sends retry up to five times with exponential backoff; opting out cancels pending jobs. An in-flight email may still arrive, and a crash after SMTP acceptance can cause a duplicate despite a stable Message-ID. In-app delivery is independent of email delivery.
 
@@ -392,15 +386,42 @@ Authenticated notification SMTP requires TLS. Use the provider's TLS settings an
 
 ### Kafka
 
-For the full local stack:
+Kafka is enabled by default with `EVENT_TRANSPORT=kafka`. Start/rebuild with `docker compose up -d --build`; recreate Ride, Payment and Notification Services after changing transport configuration.
 
-```powershell
-docker compose --profile full up -d --build
+```text
+Ride state + event in PostgreSQL
+  -> Ride outbox publisher -> ride-events
+       -> Payment consumer -> trusted fare lookup -> simulated payment + attempt
+            -> Payment outbox publisher -> payment-events
+       -> Notification consumer <- payment-events
+            -> Inbox + optional email jobs
 ```
 
-Set `RIDE_EVENTS_ENABLED=true` and `PAYMENT_EVENTS_ENABLED=true` in `.env`, then recreate Ride and Payment Services to enable the Kafka path. Events use the `ride-events` topic and ride UUID keys. HTTP and Kafka delivery can run together; consumers deduplicate events. Broker failure leaves work pending and does not undo completed rides.
+| Setting | Default |
+| --- | --- |
+| Ride topic | `ride-events` |
+| Payment topic | `payment-events` |
+| Payment consumer group | `uber-clone-payments-v1` |
+| Notification consumer group | `uber-clone-notifications-v1` |
 
-Kafka runs as a single development broker, with a 128-256 MB JVM heap. Its volume initializer exits after setting volume ownership. Keep it off when working on features that do not need it.
+Messages have a schema version, event ID, type, reference IDs, recipient IDs and occurrence time. Keys use the ride UUID to keep each ride's events in the same partition within a topic. Events exclude addresses, email addresses, passwords and credentials. There is no ordering guarantee across the two topics.
+
+Publishers mark database rows only after Kafka acknowledges them. A failure between publication and marking can produce a duplicate; payment inboxes and notification uniqueness constraints make processing idempotent. Consumer offsets advance after successful handling or durable rejection. Transient failures reconnect and retry. This is at-least-once delivery, not distributed exactly-once processing. Payment consumers still validate the saved amount through Ride Service.
+
+The local broker uses three partitions for newly auto-created topics, one replica, seven-day retention and a 100 MB retention limit per partition. Existing topic settings are preserved. One broker provides a useful development demo, not replicated production availability. Stopping Kafka leaves outbox records pending; it does not undo completed rides. A restarted consumer resumes from its group offsets; a new group reads retained history.
+
+To demonstrate catch-up, stop Notification Service, complete a ride, then start Notification Service again. Its inbox catches up from Kafka. `npm run test:kafka` automates this and also checks payment downtime, duplicate/invalid events and broker restart recovery. It briefly stops/restarts local services, restores them in cleanup and deletes only its own account fixtures. Run it without concurrent browser/service tests.
+
+For the explicit HTTP alternative, set `EVENT_TRANSPORT=http` in `.env`, then run:
+
+```powershell
+docker compose up -d --no-deps ride-service payment-service notification-service
+docker compose stop kafka
+```
+
+This switches all three services together. It is a manual mode change, not an automatic failover during broker outages. The default full-stack startup includes Kafka again. Old HTTP delivery markers are separate from Kafka publication markers; switching modes may replay records safely through the same deduplication rules.
+
+References: [KafkaJS consumers](https://kafka.js.org/docs/consuming) and [KafkaJS producers](https://kafka.js.org/docs/producing).
 
 ## Monitoring
 
@@ -414,7 +435,7 @@ npm run monitoring:status
 npm run monitoring:stop
 ```
 
-`monitoring:up` generates credentials if needed, builds the services and starts Prometheus/Grafana through `docker-compose.monitoring.yml`. It starts Payment Service in HTTP mode without adding Kafka. `monitoring:setup` only prepares the credentials. Allow two fifteen-second scrape intervals after a fresh startup before checking results.
+`monitoring:up` generates credentials if needed, builds the services and starts Prometheus/Grafana through `docker-compose.monitoring.yml`. It uses the configured event transport and includes the default Kafka broker. `monitoring:setup` only prepares the credentials. Allow two fifteen-second scrape intervals after a fresh startup before checking results.
 
 Grafana is at [localhost:3008](http://localhost:3008), with username `admin`. Read its password locally from `.local/monitoring/grafana-admin-password`. The scrape token is in `.local/monitoring/metrics-token`. Both files are ignored by Git and excluded from Docker build contexts. Setup preserves existing credentials. On Linux, the generated mode-0600 files must be readable by the corresponding container users.
 
@@ -487,15 +508,17 @@ The service suite also interrupts only its own idle PostgreSQL connection and ve
 For the optional real-broker checks, start Kafka and wait for it to become healthy:
 
 ```powershell
-docker compose --profile full up -d kafka
+docker compose up -d --wait kafka
 npm run test:ride:events
 $env:PAYMENT_TEST_KAFKA = 'true'
 npm run test:payment
 Remove-Item Env:PAYMENT_TEST_KAFKA
-docker compose --profile full stop kafka
+docker compose stop kafka
 ```
 
-The Kafka checks use isolated topics/groups and temporary databases. Stopping Kafka afterwards reduces local resource use.
+The isolated broker checks use temporary topics/groups and databases. Keep Kafka running for the default application mode. `npm run test:kafka` additionally verifies the deployed services and intentionally interrupts them during the test.
+
+`npm run test:kafka` should be run separately from the other suites because it intentionally interrupts the broker and consumers. It leaves the Kafka-backed application running when it finishes.
 
 ## Current limitations
 

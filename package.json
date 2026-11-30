@@ -27,7 +27,8 @@
     "monitoring:status": "node scripts/monitoring.mjs status",
     "test:metrics": "npm run build --workspace=@uber-clone/shared && node --test backend/shared/tests/metrics.test.mjs",
     "monitoring:check": "node scripts/check-monitoring.mjs",
-    "monitoring:test-rules": "node scripts/monitoring.mjs test-rules"
+    "monitoring:test-rules": "node scripts/monitoring.mjs test-rules",
+    "test:kafka": "node --env-file=.env tests/e2e/kafka.gateway.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

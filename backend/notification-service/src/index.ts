@@ -1,3 +1,4 @@
+import { startNotificationConsumer } from "./notification.events.js";
 import { queueSamples } from "@uber-clone/shared/metrics";
 import { createServiceApp } from "@uber-clone/shared/http";
 import { runMigrations } from "@uber-clone/shared/migrate";
@@ -29,8 +30,9 @@ if (process.env.SERVICE_TEST_MODE !== "true") {
   await runMigrations(pool, "notifications");
   const app = await buildApp();
   const stop = startWorker(app.log);
+  const stopConsumer = startNotificationConsumer(app.log);
   app.addHook("onClose", async () => {
-    await stop();
+    await Promise.all([stop(), stopConsumer()]);
     await pool.end();
   });
   await app.listen({ host: "0.0.0.0", port: Number(process.env.PORT ?? 3007) });

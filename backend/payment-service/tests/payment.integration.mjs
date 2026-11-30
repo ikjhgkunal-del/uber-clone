@@ -1,3 +1,4 @@
+process.env.EVENT_TRANSPORT = "http";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
@@ -5,7 +6,7 @@ import pg from "pg";
 import { dropTestDatabase } from "../../../tests/integration/database.mjs";
 process.env.SERVICE_TEST_MODE = "true";
 process.env.AUTH_TEST_MODE = "true";
-process.env.PAYMENT_EVENTS_ENABLED = "false";
+
 const original = new URL(
   process.env.DATABASE_URL.replace("@postgres:", "@127.0.0.1:"),
 );
@@ -530,7 +531,7 @@ test(
         process.env.RIDE_EVENTS_TOPIC = topic;
         process.env.KAFKA_BROKERS = "127.0.0.1:9092";
         process.env.PAYMENT_CONSUMER_GROUP = "payment-test-" + randomUUID();
-        process.env.PAYMENT_EVENTS_ENABLED = "true";
+        process.env.EVENT_TRANSPORT = "kafka";
         const kafka = new Kafka({
           clientId: "payment-test",
           brokers: ["127.0.0.1:9092"],

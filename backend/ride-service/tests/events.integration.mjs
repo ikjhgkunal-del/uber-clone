@@ -1,3 +1,4 @@
+process.env.EVENT_TRANSPORT = "kafka";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -5,7 +6,7 @@ import pg from "pg";
 import { dropTestDatabase } from "../../../tests/integration/database.mjs";
 import { Kafka, logLevel } from "kafkajs";
 process.env.SERVICE_TEST_MODE = "true";
-process.env.RIDE_EVENTS_ENABLED = "true";
+
 const connection = new URL(
   process.env.DATABASE_URL.replace("@postgres:", "@127.0.0.1:"),
 );

@@ -1,3 +1,4 @@
+import { kafkaEnabled } from "@uber-clone/shared/kafka";
 import { queueSamples } from "@uber-clone/shared/metrics";
 import { notificationSourceRoutes } from "./notification.routes.js";
 import { startPaymentDelivery } from "./payment.client.js";
@@ -25,10 +26,12 @@ export async function buildApp() {
     },
     () =>
       queueSamples(pool, {
-        ride_payment:
-          "SELECT count(*) AS pending, coalesce(extract(epoch FROM now()-min(created_at)),0) AS oldest_seconds FROM rides.events WHERE type='ride.completed' AND payment_delivered_at IS NULL",
-        ride_notifications:
-          "SELECT count(*) AS pending, coalesce(extract(epoch FROM now()-min(created_at)),0) AS oldest_seconds FROM rides.events WHERE notification_delivered_at IS NULL",
+        ride_payment: kafkaEnabled()
+          ? "SELECT count(*) AS pending, coalesce(extract(epoch FROM now()-min(created_at)),0) AS oldest_seconds FROM rides.events WHERE type='ride.completed' AND published_at IS NULL"
+          : "SELECT count(*) AS pending, coalesce(extract(epoch FROM now()-min(created_at)),0) AS oldest_seconds FROM rides.events WHERE type='ride.completed' AND payment_delivered_at IS NULL",
+        ride_notifications: kafkaEnabled()
+          ? "SELECT count(*) AS pending, coalesce(extract(epoch FROM now()-min(created_at)),0) AS oldest_seconds FROM rides.events WHERE published_at IS NULL"
+          : "SELECT count(*) AS pending, coalesce(extract(epoch FROM now()-min(created_at)),0) AS oldest_seconds FROM rides.events WHERE notification_delivered_at IS NULL",
       }),
   );
   await app.register(billingRoutes);

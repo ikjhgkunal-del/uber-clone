@@ -39,9 +39,7 @@ function docker(extra) {
 }
 if (command === "up") {
   docker(["up", "-d", "--build"]);
-  // Payment's HTTP mode does not require its optional Kafka dependency. Explicit
-  // --no-deps starts this profiled service without adding Kafka to the monitoring demo.
-  docker(["up", "-d", "--no-deps", "--build", "payment-service"]);
+
   docker(["exec", "-T", "api-gateway", "nginx", "-t"]);
   docker(["exec", "-T", "api-gateway", "nginx", "-s", "reload"]);
   console.log(

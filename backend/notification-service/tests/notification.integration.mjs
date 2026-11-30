@@ -1,3 +1,4 @@
+process.env.EVENT_TRANSPORT = "http";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -108,6 +109,8 @@ process.env.PAYMENT_SERVICE_URL = await paymentApp.listen({
   host: "127.0.0.1",
   port: 0,
 });
+const { handleNotificationMessage } =
+  await import("../dist/notification.events.js");
 const { syncSource } = await import("../dist/notification.handler.js");
 const { deliverEmail } = await import("../dist/email.service.js");
 const request = (
@@ -145,6 +148,31 @@ await test(
       assert.equal((await request(customer, "/ready")).statusCode, 200);
       const e = event();
       await Promise.all([ingest("rides", e), ingest("rides", e)]);
+      const position = {
+        topic: process.env.RIDE_EVENTS_TOPIC ?? "ride-events",
+        partition: 0,
+        offset: "101",
+      };
+      await handleNotificationMessage(
+        JSON.stringify({ ...e, schemaVersion: 1 }),
+        position,
+      );
+      for (const [offset, raw] of [
+        ["102", "{bad"],
+        ["103", JSON.stringify({ ...e, schemaVersion: 2 })],
+        ["104", JSON.stringify({ ...e, customerId: "invalid" })],
+      ]) {
+        await handleNotificationMessage(raw, { ...position, offset });
+      }
+      assert.equal(
+        (
+          await pool.query(
+            "SELECT count(*)::int AS n FROM notifications.kafka_rejections",
+          )
+        ).rows[0].n,
+        3,
+      );
+
       assert.equal((await request(customer, "/")).json().unreadCount, 1);
       let inbox = (await request(customer, "/")).json();
       const id = inbox.notifications[0].id;

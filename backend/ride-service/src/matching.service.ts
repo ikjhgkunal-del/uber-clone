@@ -1,9 +1,12 @@
-import { Kafka, logLevel, type Producer } from "kafkajs";
+import {
+  createOutboxPublisher,
+  kafkaEnabled,
+  rideTopic,
+} from "@uber-clone/shared/kafka";
 import { pool, rideColumns } from "./ride.model.js";
 import { transaction, event } from "./ride.service.js";
 import * as drivers from "./driver.client.js";
-let producer: Producer | null = null,
-  connected = false;
+const eventPublisher = createOutboxPublisher("ride-service");
 export async function matchRide(id: string) {
   const ready = await transaction(async (c) => {
     const ride = (
@@ -113,51 +116,25 @@ export async function reconcileReservations() {
   }
 }
 export async function publishEvents() {
-  if (process.env.RIDE_EVENTS_ENABLED !== "true") return;
-  if (!producer)
-    producer = new Kafka({
-      clientId: "ride-service",
-      brokers: (process.env.KAFKA_BROKERS ?? "kafka:19092").split(","),
-      logLevel: logLevel.NOTHING,
-      connectionTimeout: 3000,
-      retry: { retries: 0 },
-    }).producer({ allowAutoTopicCreation: true });
-  if (!connected) {
-    await producer.connect();
-    connected = true;
-  }
-  const events = (
-    await pool.query(
-      "SELECT * FROM rides.events WHERE published_at IS NULL ORDER BY created_at,id LIMIT 50",
-    )
-  ).rows;
-  for (const row of events) {
-    await producer.send({
-      topic: process.env.RIDE_EVENTS_TOPIC ?? "ride-events",
-      messages: [
-        {
-          key: row.ride_id,
-          value: JSON.stringify({
-            eventId: row.id,
-            type: row.type,
-            occurredAt: row.created_at,
-            ...row.payload,
-          }),
-        },
-      ],
-    });
-    await pool.query("UPDATE rides.events SET published_at=now() WHERE id=$1", [
-      row.id,
-    ]);
-  }
+  if (!kafkaEnabled()) return;
+  return eventPublisher.publish(
+    pool,
+    "SELECT * FROM rides.events WHERE published_at IS NULL ORDER BY created_at,id LIMIT 50 FOR UPDATE SKIP LOCKED",
+    "UPDATE rides.events SET published_at=now() WHERE id=$1",
+    rideTopic(),
+    (row) => ({
+      ...row.payload,
+      schemaVersion: 1,
+      eventId: row.id,
+      type: row.type,
+      rideId: row.ride_id,
+      referenceId: row.ride_id,
+      occurredAt: row.created_at,
+    }),
+    (row) => row.ride_id,
+  );
 }
-export async function closeEventPublisher() {
-  if (producer) {
-    await producer.disconnect();
-    producer = null;
-    connected = false;
-  }
-}
+export const closeEventPublisher = () => eventPublisher.close();
 export function startWorker(log: {
   warn: (data: object, message: string) => void;
 }) {
@@ -193,7 +170,7 @@ export function startWorker(log: {
       try {
         await publishEvents();
       } catch {
-        connected = false;
+
         log.warn({}, "Ride events remain in the outbox for retry");
       }
     } catch {

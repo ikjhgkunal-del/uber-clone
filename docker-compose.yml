@@ -82,7 +82,6 @@ services:
       retries: 5
 
   kafka-volume-init:
-    profiles: [full]
     image: apache/kafka:4.4.0
     user: "0:0"
     entrypoint: ["/bin/sh", "-c", "chown -R 1000:1000 /var/lib/kafka/data"]
@@ -92,7 +91,6 @@ services:
     restart: "no"
 
   kafka:
-    profiles: [full]
     image: apache/kafka:4.4.0
     depends_on:
       kafka-volume-init:
@@ -101,6 +99,10 @@ services:
     restart: unless-stopped
     environment:
       KAFKA_HEAP_OPTS: "-Xms128m -Xmx256m"
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_RETENTION_BYTES: 104857600
       KAFKA_NODE_ID: 1
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
       KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT_HOST://localhost:9092,PLAINTEXT://kafka:19092"
@@ -238,7 +240,8 @@ services:
       DRIVER_SERVICE_URL: http://driver-service:3003
       USER_SERVICE_URL: http://user-service:3002
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env}
-      RIDE_EVENTS_ENABLED: ${RIDE_EVENTS_ENABLED:-false}
+      EVENT_TRANSPORT: ${EVENT_TRANSPORT:-kafka}
+      RIDE_EVENTS_TOPIC: ${RIDE_EVENTS_TOPIC:-ride-events}
       DB_SCHEMA: rides
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:19092}
@@ -252,7 +255,6 @@ services:
         condition: service_healthy
 
   payment-service:
-    profiles: [full]
     <<: *service-defaults
     build:
       <<: *backend-build
@@ -264,7 +266,10 @@ services:
       AUTH_SERVICE_URL: http://auth-service:3001
       RIDE_SERVICE_URL: http://ride-service:3004
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env}
-      PAYMENT_EVENTS_ENABLED: ${PAYMENT_EVENTS_ENABLED:-false}
+      EVENT_TRANSPORT: ${EVENT_TRANSPORT:-kafka}
+      RIDE_EVENTS_TOPIC: ${RIDE_EVENTS_TOPIC:-ride-events}
+      PAYMENT_EVENTS_TOPIC: ${PAYMENT_EVENTS_TOPIC:-payment-events}
+      PAYMENT_CONSUMER_GROUP: ${PAYMENT_CONSUMER_GROUP:-uber-clone-payments-v1}
       DB_SCHEMA: payments
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
       KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:19092}
@@ -303,6 +308,11 @@ services:
         SERVICE_NAME: notification-service
     environment:
       SERVICE_NAME: notification-service
+      EVENT_TRANSPORT: ${EVENT_TRANSPORT:-kafka}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:19092}
+      RIDE_EVENTS_TOPIC: ${RIDE_EVENTS_TOPIC:-ride-events}
+      PAYMENT_EVENTS_TOPIC: ${PAYMENT_EVENTS_TOPIC:-payment-events}
+      NOTIFICATION_CONSUMER_GROUP: ${NOTIFICATION_CONSUMER_GROUP:-uber-clone-notifications-v1}
       PORT: 3007
       AUTH_SERVICE_URL: http://auth-service:3001
       RIDE_SERVICE_URL: http://ride-service:3004

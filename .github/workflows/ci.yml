@@ -58,21 +58,22 @@ jobs:
       - name: Build Docker images and start the application
         run: |
           docker compose up -d --build --wait --wait-timeout 180
-          docker compose up -d --no-deps --build --wait --wait-timeout 120 payment-service
       - name: Service and gateway suites
         run: npm run test:services
       - name: Desktop and mobile journeys
-        run: npm run test:browser
+        run: |
+          docker compose restart auth-service
+          npm run test:browser
       - name: Kafka delivery and broker failure recovery
         run: |
-          docker compose --profile full up -d --wait --wait-timeout 180 kafka
           npm run test:ride:events
           PAYMENT_TEST_KAFKA=true npm run test:payment
+          npm run test:kafka
       - name: Monitoring configuration and alert rules
         run: npm run monitoring:test-rules
       - name: Container status on failure
         if: failure()
-        run: docker compose --profile full ps -a
+        run: docker compose ps -a
       - name: Remove disposable containers and data
         if: always()
-        run: docker compose -f docker-compose.yml -f docker-compose.monitoring.yml --profile full down -v --remove-orphans
+        run: docker compose -f docker-compose.yml -f docker-compose.monitoring.yml down -v --remove-orphans
