@@ -16,6 +16,9 @@ import {
   Users,
   Clock3,
   ShieldCheck,
+  UserRound,
+  Wallet,
+  ChevronRight,
 } from "lucide-react";
 import { usePassenger } from "../../components/layout/PassengerLayout";
 import { createQuote, bookRide, getActiveRide } from "../../services/ride.api";
@@ -103,205 +106,254 @@ export default function BookRide() {
     }
   }
   return (
-    <>
-      <div className="page-intro">
-        <p className="eyebrow">LET’S GO</p>
-        <h1>Where to?</h1>
-        <p>Plan your next ride. Try it all without leaving your seat.</p>
-      </div>
-      {active.data?.ride && (
-        <Notice type="info">
-          You have an active ride.{" "}
-          <Link to={"/passenger/rides/" + active.data.ride.id}>
-            Open current ride
-          </Link>
-        </Notice>
-      )}
-      {active.error && <Notice>{active.error}</Notice>}
-      {!profile.emailVerified && (
-        <Notice type="info">
-          <Link to="/passenger/security">Verify your email</Link> before
-          requesting a ride.
-        </Notice>
-      )}
-      <div className="booking-grid">
-        <div>
-          <form className="booking-form" onSubmit={estimate}>
-            <div className="booking-points">
-              <div className="booking-search-row">
-                <LocationSearch
-                  label="Pickup location"
-                  value={pickup}
-                  onChange={setPickup}
-                  near={destination}
-                  disabled={busy}
-                />
-                <button
-                  type="button"
-                  className="icon-button location-map-button"
-                  aria-label="Choose pickup on map"
-                  disabled={busy}
-                  onClick={() => setEditing("pickup")}
-                >
-                  <MapPin size={19} />
-                </button>
-              </div>
-              <div className="booking-search-row">
-                <LocationSearch
-                  label="Destination"
-                  value={destination}
-                  onChange={setDestination}
-                  near={pickup}
-                  disabled={busy}
-                />
-                <button
-                  type="button"
-                  className="icon-button location-map-button"
-                  aria-label="Choose destination on map"
-                  disabled={busy}
-                  onClick={() => setEditing("destination")}
-                >
-                  <Square size={19} />
-                </button>
-              </div>
+    <section
+      className={"rider-booking" + (quote ? " with-quote" : "")}
+      aria-label="Book a ride"
+    >
+      <div className="rider-search-column">
+        <form className="rider-search-card" onSubmit={estimate}>
+          <h1>Get a ride</h1>
+          {quote && (
+            <button
+              type="button"
+              className="text-button mobile-edit-trip"
+              onClick={() => {
+                setQuote(null);
+                key.current = null;
+              }}
+            >
+              Edit trip
+            </button>
+          )}
+          {active.data?.ride && (
+            <Notice type="info">
+              You have an active ride.{" "}
+              <Link to={"/passenger/rides/" + active.data.ride.id}>
+                Open current ride
+              </Link>
+            </Notice>
+          )}
+          {active.error && <Notice>{active.error}</Notice>}
+          {!profile.emailVerified && (
+            <Notice type="info">
+              <Link to="/passenger/security">Verify your email</Link> before
+              requesting a ride.
+            </Notice>
+          )}
+          <div className="booking-points compact-booking-points">
+            <div className="booking-search-row">
+              <LocationSearch
+                label="Pickup location"
+                value={pickup}
+                onChange={setPickup}
+                near={destination}
+                disabled={busy}
+              />
               <button
-                className="swap-button icon-button"
                 type="button"
-                aria-label="Swap pickup and destination"
-                disabled={busy || !pickup || !destination}
-                onClick={() => {
-                  setPickup(destination);
-                  setDestination(pickup);
-                }}
+                className="icon-button location-map-button"
+                aria-label="Choose pickup on map"
+                disabled={busy}
+                onClick={() => setEditing("pickup")}
               >
-                <ArrowDownUp size={16} />
+                <MapPin size={18} />
               </button>
             </div>
-            {places.length > 0 && (
-              <label className="field saved-place-select">
-                Use a saved destination
-                <select
-                  value=""
-                  disabled={busy}
-                  onChange={(e) => {
-                    const p = places.find((p) => p.id === e.target.value);
-                    if (p)
-                      setDestination({
-                        label: p.address,
-                        latitude: p.latitude,
-                        longitude: p.longitude,
-                      });
-                  }}
-                >
-                  <option value="">Choose a saved place</option>
-                  {places.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <label className="field passenger-select">
-              <span>
-                <Users size={17} />
-                Passengers
-              </span>
+            <div className="booking-search-row">
+              <LocationSearch
+                label="Destination"
+                value={destination}
+                onChange={setDestination}
+                near={pickup}
+                disabled={busy}
+              />
+              <button
+                type="button"
+                className="icon-button location-map-button"
+                aria-label="Choose destination on map"
+                disabled={busy}
+                onClick={() => setEditing("destination")}
+              >
+                <Square size={17} />
+              </button>
+            </div>
+            <button
+              className="swap-button icon-button"
+              type="button"
+              aria-label="Swap pickup and destination"
+              disabled={busy || !pickup || !destination}
+              onClick={() => {
+                setPickup(destination);
+                setDestination(pickup);
+              }}
+            >
+              <ArrowDownUp size={15} />
+            </button>
+          </div>
+          <div className="pickup-now">
+            <Clock3 size={21} />
+            <span>Pickup now</span>
+            <small>Demo</small>
+          </div>
+          <div className="rider-trip-options">
+            <span>
+              <UserRound size={17} />
+              For me
+            </span>
+            <label>
+              <Users size={16} />
+              <span className="sr-only">Passengers</span>
               <select
+                aria-label="Passengers"
                 value={passengers}
                 disabled={busy}
                 onChange={(e) => setPassengers(Number(e.target.value))}
               >
                 {[1, 2, 3, 4].map((n) => (
-                  <option value={n} key={n}>
-                    {n} passenger{n > 1 ? "s" : ""}
+                  <option key={n} value={n}>
+                    {n} {n === 1 ? "rider" : "riders"}
                   </option>
                 ))}
               </select>
             </label>
-            {error && <Notice>{error}</Notice>}
-            <Button
-              busy={busy}
-              disabled={
-                !profile.emailVerified ||
-                !pickup ||
-                !destination ||
-                Boolean(active.data?.ride)
-              }
-            >
-              Get fare estimate
-            </Button>
-          </form>
-          {quote && (
-            <section className="quote-panel">
-              <div className="ride-option">
-                <CarFront size={42} strokeWidth={1.4} />
-                <div>
-                  <h2>
-                    UberX <Users size={13} />
-                    <small>{passengers}</small>
-                  </h2>
-                  <p>Everyday rides, simulated.</p>
-                </div>
-                <strong>{money(quote.fare.total)}</strong>
-              </div>
-              {quote.fare.surgeMultiplier > 1 && (
-                <Notice type="info">
-                  Demand is higher nearby. This quote includes{" "}
-                  {quote.fare.surgeMultiplier}× demo surge pricing.
-                </Notice>
-              )}
-              {quote.fare.market?.availability === "no_drivers" && (
-                <Notice type="info">
-                  No available demo drivers are nearby right now. A request may
-                  not find a match.
-                </Notice>
-              )}
-              <FareDetails fare={quote.fare} />
-              <p className="quote-expiry">
-                <Clock3 size={15} />
-                {expired
-                  ? "Quote expired. Get a fresh estimate."
-                  : "Quote valid for " +
-                    Math.max(
-                      0,
-                      Math.ceil((Date.parse(quote.expiresAt) - now) / 60000),
-                    ) +
-                    " min"}
-              </p>
-              <Button
-                busy={busy}
-                disabled={expired || Boolean(active.data?.ride)}
-                onClick={request}
+          </div>
+          {places.length > 0 && (
+            <label className="field saved-place-select">
+              Saved destination
+              <select
+                value=""
+                disabled={busy}
+                onChange={(e) => {
+                  const p = places.find((p) => p.id === e.target.value);
+                  if (p)
+                    setDestination({
+                      label: p.address,
+                      latitude: p.latitude,
+                      longitude: p.longitude,
+                    });
+                }}
               >
-                Request UberX
-              </Button>
-            </section>
+                <option value="">Choose a saved place</option>
+                {places.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
-          <p className="muted-caption">
-            <ShieldCheck size={15} />
-            Demo locations only. No real car is dispatched. No charges.
-          </p>
-        </div>
-        <div className="booking-map">
-          <Suspense
-            fallback={
-              <div className="route-map map-placeholder">Loading map…</div>
+          {error && <Notice>{error}</Notice>}
+          <Button
+            aria-label="Get fare estimate"
+            busy={busy}
+            disabled={
+              !profile.emailVerified ||
+              !pickup ||
+              !destination ||
+              Boolean(active.data?.ride)
             }
           >
-            <RouteMap
-              pickup={pickup}
-              destination={destination}
-              route={quote?.route}
-            />
-          </Suspense>
-          <p>
-            Search for an address or use the pin buttons to choose on the map.
-            {quote?.fare.routeSource === "google"
-              ? " The fare uses the displayed driving route and estimated travel time, without live traffic."
-              : " Google driving routes are previews. Demo fares use approximate distance and time."}
-          </p>
-        </div>
+            {quote ? "Update search" : "Search"}
+          </Button>
+        </form>
+        <p className="rider-demo-note">
+          <ShieldCheck size={14} />
+          Ride simulator. No real trips or charges.
+        </p>
+      </div>
+      {quote && (
+        <section className="ride-selection" aria-label="Ride options">
+          <div className="ride-selection-scroll">
+            <h2>Choose a ride</h2>
+            <p className="selection-subtitle">
+              A ride for your everyday plans.
+            </p>
+            <h3>Recommended for you</h3>
+            <div
+              className="selected-ride-option"
+              role="group"
+              aria-label="Selected ride: UberX"
+            >
+              <span className="ride-car-art">
+                <CarFront size={58} strokeWidth={1.25} />
+              </span>
+              <div>
+                <h3>
+                  UberX{" "}
+                  <span>
+                    <Users size={13} />
+                    {passengers}
+                  </span>
+                </h3>
+                <p>
+                  About {quote.fare.durationMinutes} min ·{" "}
+                  {quote.fare.distanceKm} km
+                </p>
+                <small>Comfortable rides for up to 4</small>
+              </div>
+              <strong>{money(quote.fare.total)}</strong>
+            </div>
+            {quote.fare.surgeMultiplier > 1 && (
+              <Notice type="info">
+                Higher demand nearby · {quote.fare.surgeMultiplier}× demo
+                pricing.
+              </Notice>
+            )}
+            {quote.fare.market?.availability === "no_drivers" && (
+              <Notice type="info">
+                No available demo drivers nearby. Your request may not find a
+                match.
+              </Notice>
+            )}
+            <details className="fare-disclosure">
+              <summary>Fare details</summary>
+              <FareDetails fare={quote.fare} />
+            </details>
+            <p className="quote-expiry">
+              <Clock3 size={15} />
+              {expired
+                ? "Quote expired. Search again for a new estimate."
+                : "Price valid for " +
+                  Math.max(
+                    0,
+                    Math.ceil((Date.parse(quote.expiresAt) - now) / 60000),
+                  ) +
+                  " min"}
+            </p>
+            <p className="selection-disclaimer">
+              {quote.fare.routeSource === "google"
+                ? "Fare based on driving distance and estimated time, without live traffic."
+                : "Demo fare uses approximate distance and time. The Google route is a preview."}
+            </p>
+          </div>
+          <div className="ride-request-bar">
+            <Link to="/passenger/payments" className="payment-method-link">
+              <Wallet size={21} />
+              <span>Demo payment</span>
+              <ChevronRight size={16} />
+            </Link>
+            <Button
+              busy={busy}
+              disabled={expired || Boolean(active.data?.ride)}
+              onClick={request}
+            >
+              Request UberX
+            </Button>
+          </div>
+        </section>
+      )}
+      <div className="rider-map">
+        <Suspense
+          fallback={
+            <div className="route-map map-placeholder">Loading map…</div>
+          }
+        >
+          <RouteMap
+            pickup={pickup}
+            destination={destination}
+            route={quote?.route}
+          />
+        </Suspense>
       </div>
       {editing && (
         <LocationDialog
@@ -312,6 +364,6 @@ export default function BookRide() {
           onSave={editing === "pickup" ? setPickup : setDestination}
         />
       )}
-    </>
+    </section>
   );
 }

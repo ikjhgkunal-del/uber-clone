@@ -1,36 +1,35 @@
-import Notice from "../../components/common/Notice";
-import {
-  ArrowRight,
-  ChevronDown,
-  CircleCheck,
-  CircleAlert,
-  LogOut,
-  ShieldCheck,
-  UserRound,
-} from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  ChevronRight,
+  CircleCheck,
+  CircleAlert,
+  ExternalLink,
+} from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { changePassword, resendVerification } from "../../services/auth.api";
 import { storeSession } from "../../services/api";
+import { GoogleLogo } from "../../components/common/BrandLogos";
+import Modal from "../../components/common/Modal";
+import Notice from "../../components/common/Notice";
 import Button from "../../components/common/Button";
 import Input from "../../components/common/Input";
 export default function Account() {
-  const { session, logout } = useAuth();
-  const user = session.user;
-  const navigate = useNavigate();
-  const [error, setError] = useState(""),
-    [message, setMessage] = useState(""),
+  const { session } = useAuth(),
+    user = session.user,
+    navigate = useNavigate();
+  const [editing, setEditing] = useState(false),
     [busy, setBusy] = useState(false),
-    [editing, setEditing] = useState(false);
+    [error, setError] = useState(""),
+    [message, setMessage] = useState("");
   async function run(action) {
     setBusy(true);
     setError("");
     setMessage("");
     try {
       await action();
-    } catch (err) {
-      setError(err.message);
+    } catch (e) {
+      setError(e.message);
     } finally {
       setBusy(false);
     }
@@ -52,127 +51,122 @@ export default function Account() {
     });
   }
   return (
-    <section className="account-shell">
-      <div className="account-top">
-        <span className="eyebrow">
-          {user.role === "driver" ? "DRIVER ACCOUNT" : "PASSENGER ACCOUNT"}
-        </span>
+    <section className="settings-page">
+      <h1>Security</h1>
+      <h2>Logging in to Uber</h2>
+      {error && !editing && <Notice>{error}</Notice>}
+      {message && <Notice type="success">{message}</Notice>}
+      {user.hasPassword ? (
+        <button
+          className="settings-row"
+          onClick={() => {
+            setError("");
+            setEditing(true);
+          }}
+        >
+          <div>
+            <strong>Password</strong>
+            <p>Change your password to keep your account secure.</p>
+          </div>
+          <ChevronRight size={21} />
+        </button>
+      ) : (
+        <a
+          className="settings-row"
+          href="https://myaccount.google.com/security"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <div>
+            <strong>Google sign-in security</strong>
+            <p>Your password is managed by Google.</p>
+          </div>
+          <ExternalLink size={19} />
+        </a>
+      )}
+      <div className="settings-row">
+        <div>
+          <strong>Email verification</strong>
+          <p>
+            {user.emailVerified
+              ? "Your email address is verified."
+              : "Verify your email using the link in your inbox."}
+          </p>
+        </div>
+        {user.emailVerified ? (
+          <CircleCheck size={20} className="verified-email" />
+        ) : (
+          <CircleAlert size={20} />
+        )}
+      </div>
+      {!user.emailVerified && (
         <button
           className="text-button"
           disabled={busy}
-          onClick={() => run(logout)}
+          onClick={() =>
+            run(async () => setMessage((await resendVerification()).message))
+          }
         >
-          Log out <LogOut size={16} aria-hidden="true" />
+          Resend verification email
         </button>
-      </div>
-      <h1>Sign-in &amp; security</h1>
-      <p className="intro">You’re signed in. Your next journey starts here.</p>
-      <section className="account-card">
-        <div className="avatar" aria-hidden="true">
-          <UserRound size={28} strokeWidth={1.6} />
-        </div>
-        <div>
-          <h2>{user.name || "Your account"}</h2>
-          <p>{user.email}</p>
-          <span className={`status ${user.emailVerified ? "verified" : ""}`}>
-            {user.emailVerified ? (
-              <>
-                <CircleCheck size={13} aria-hidden="true" />
-                Email verified
-              </>
-            ) : (
-              <>
-                <CircleAlert size={13} aria-hidden="true" />
-                Email not verified
-              </>
-            )}
-          </span>
-        </div>
-      </section>
-      {!user.emailVerified && (
-        <section className="verification-banner">
-          <h2>Check your inbox</h2>
-          <p>Verify your email to keep your account up to date.</p>
-          <button
-            className="text-button"
-            disabled={busy}
-            onClick={() =>
-              run(async () => {
-                setMessage((await resendVerification()).message);
-              })
-            }
-          >
-            Resend verification email{" "}
-            <ArrowRight size={16} aria-hidden="true" />
-          </button>
-        </section>
       )}
-      {error && <Notice>{error}</Notice>}
-      {message && <Notice type="success">{message}</Notice>}
-      <section className="security-section">
-        <h2 className="section-title">
-          <ShieldCheck size={21} strokeWidth={1.8} aria-hidden="true" />
-          Security
-        </h2>
-        {user.hasPassword ? (
-          <>
-            <button
-              className="security-row"
-              aria-expanded={editing}
-              onClick={() => setEditing(!editing)}
-            >
-              Password
-              <ChevronDown
-                size={19}
-                className={editing ? "chevron expanded" : "chevron"}
-                aria-hidden="true"
-              />
-            </button>
-            {editing && (
-              <form className="password-form" onSubmit={update}>
-                <Input
-                  label="Current password"
-                  name="currentPassword"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                />
-                <Input
-                  label="New password"
-                  name="password"
-                  type="password"
-                  autoComplete="new-password"
-                  minLength={12}
-                  maxLength={128}
-                  required
-                  hint="At least 12 characters."
-                />
-                <Input
-                  label="Confirm new password"
-                  name="confirm"
-                  type="password"
-                  autoComplete="new-password"
-                  minLength={12}
-                  maxLength={128}
-                  required
-                />
-                <Button busy={busy}>Update password</Button>
-                <small>
-                  Changing your password signs you out on all devices.
-                </small>
-              </form>
-            )}
-          </>
-        ) : (
+      <h2>Connected sign-in</h2>
+      <div className="settings-row">
+        <div>
+          <strong>{user.hasPassword ? "Email and password" : "Google"}</strong>
           <p>
-            You sign in with Google. Manage your Google account’s password
-            through Google.
+            {user.hasPassword
+              ? "You sign in with your email and password."
+              : "Connected to your Google account."}
           </p>
+        </div>
+        {user.hasPassword ? (
+          <CircleCheck size={20} />
+        ) : (
+          <span className="connected-google">
+            <GoogleLogo />
+          </span>
         )}
-      </section>
-      <p className="fine-print">
-        Manage your sign-in details and keep your account secure.
-      </p>
+      </div>
+      <Modal
+        open={editing}
+        onOpenChange={setEditing}
+        title="Change password"
+        description="Changing your password signs you out on all devices."
+        busy={busy}
+      >
+        <form onSubmit={update}>
+          <Input
+            label="Current password"
+            name="currentPassword"
+            type="password"
+            autoComplete="current-password"
+            required
+            maxLength={128}
+          />
+          <Input
+            label="New password"
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            minLength={12}
+            maxLength={128}
+            required
+            hint="At least 12 characters."
+          />
+          <Input
+            label="Confirm new password"
+            name="confirm"
+            type="password"
+            autoComplete="new-password"
+            minLength={12}
+            maxLength={128}
+            required
+          />
+          {error && <Notice>{error}</Notice>}
+          <Button busy={busy}>Update password</Button>
+        </form>
+      </Modal>
     </section>
   );
 }

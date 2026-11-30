@@ -1,138 +1,185 @@
+import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   CarFront,
-  ArrowRight,
-  UserRound,
-  ShieldCheck,
+  MapPin,
   Navigation,
-  CircleCheck,
-  Clock3,
+  ChevronRight,
+  Power,
 } from "lucide-react";
 import { useDriver } from "../../components/layout/DriverLayout";
+import { useDriverRequests } from "../../components/common/DriverRequests";
+import { setDriverAvailability } from "../../services/driver.api";
+import LocationDialog from "../../components/common/LocationDialog";
+import Notice from "../../components/common/Notice";
+const GoogleMap = lazy(() => import("../../components/common/GoogleMap"));
 export default function Dashboard() {
-  const { profile, vehicles, availability } = useDriver();
-  const checks = [
-    {
-      done: profile.emailVerified,
-      title: "Verify your email",
-      description: "Keep your sign-in secure.",
-      to: "/driver/security",
-      Icon: ShieldCheck,
-    },
-    {
-      done: Boolean(
-        profile.phone &&
-        profile.licenseNumber &&
-        profile.licenseExpires >= new Date().toISOString().slice(0, 10),
-      ),
-      title: "Complete driver details",
-      description: "Phone number and simulated license.",
-      to: "/driver/profile",
-      Icon: UserRound,
-    },
-    {
-      done: vehicles.some((v) => v.isActive),
-      title: "Choose your vehicle",
-      description: "Add a vehicle for simulated trips.",
-      to: "/driver/vehicles",
-      Icon: CarFront,
-    },
-  ];
+  const { availability, setAvailability, profile, vehicles } = useDriver();
+  const { data, error: requestsError, liveStatus } = useDriverRequests();
+  const [point, setPoint] = useState(
+    availability.location
+      ? { ...availability.location, label: "Current demo location" }
+      : {
+          label: "Connaught Place, New Delhi",
+          latitude: 28.6315,
+          longitude: 77.2167,
+        },
+  );
+  const [editing, setEditing] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const vehicle = vehicles.find((v) => v.isActive),
+    rideId = availability.activeRideId || data?.ride?.id;
+  async function toggle() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await setDriverAvailability(
+        availability.online
+          ? { online: false }
+          : {
+              online: true,
+              latitude: point.latitude,
+              longitude: point.longitude,
+            },
+      );
+      setAvailability(result.availability);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <>
-      <div className="page-intro">
-        <p className="eyebrow">DRIVER HOME</p>
-        <h1>Welcome, {profile.name.split(" ")[0]}.</h1>
-        <p>Everything you need to get ready for the road.</p>
-      </div>
-      <section className="welcome-banner">
-        <div>
-          <span className="banner-kicker">YOUR DRIVER WORKSPACE</span>
-          <h2>
-            Your time.
-            <br />
-            Your next move.
-          </h2>
-          <Link
-            className="button light-button fit-button"
-            to="/driver/availability"
-          >
-            {availability.online ? "Manage availability" : "Get ready to drive"}
-            <ArrowRight size={18} />
-          </Link>
-        </div>
-        <CarFront className="banner-pin" strokeWidth={1} />
-      </section>
-      <div className="driver-status-row">
-        <span
-          className={
-            "availability-badge " + (availability.online ? "is-online" : "")
+    <section className="driver-home" aria-label="Driver map">
+      <div className="driver-home-map">
+        <Suspense
+          fallback={
+            <div className="route-map map-placeholder">Loading map…</div>
           }
         >
-          <span />
-          {availability.online ? "Online" : "Offline"}
-        </span>
-        <span>
-          {availability.activeVehicle
-            ? availability.activeVehicle.make +
-              " " +
-              availability.activeVehicle.model
-            : "No active vehicle"}
-        </span>
-        <Link to="/driver/availability">
-          <Navigation size={16} />
-          Manage
-        </Link>
+          <GoogleMap
+            pickup={availability.location || point}
+            driver={availability.online ? availability.location : null}
+          />
+        </Suspense>
       </div>
-      <div className="driver-ride-shortcuts">
-        <Link className="button fit-button" to="/driver/requests">
-          View ride requests
-          <ArrowRight size={17} />
-        </Link>
-        <Link className="button secondary-button fit-button" to="/driver/ride">
-          Current ride
-          <ArrowRight size={17} />
-        </Link>
+      <div
+        className={
+          "driver-home-status" + (availability.online ? " online" : "")
+        }
+      >
+        <span />
+        {rideId
+          ? "Trip in progress"
+          : availability.online
+            ? "You’re online"
+            : "You’re offline"}
       </div>
-      <div className="section-heading">
-        <h2>Your setup</h2>
-        <span className="muted-caption">
-          {checks.filter((c) => c.done).length} of 3 complete
-        </span>
-      </div>
-      <div className="overview-links">
-        {checks.map(({ done, title, description, to, Icon }) => (
-          <Link key={to} to={to}>
-            <span className="tile-icon">
-              <Icon size={22} />
-            </span>
-            <div>
-              <h3>{title}</h3>
-              <p>{description}</p>
-            </div>
-            {done ? (
-              <CircleCheck
-                size={21}
-                className="setup-done"
-                aria-label="Complete"
-              />
-            ) : (
-              <ArrowRight size={20} />
-            )}
+      <div className="driver-home-panel">
+        <h1>
+          {rideId
+            ? "Your next stop awaits"
+            : availability.online
+              ? "Finding your next trip"
+              : "Ready when you are"}
+        </h1>
+        <p>
+          {rideId
+            ? "Follow your current trip and update its progress."
+            : availability.online
+              ? "Nearby ride requests will appear here automatically."
+              : "Choose a demo location and go online to receive ride requests."}
+        </p>
+        {error && <Notice>{error}</Notice>}
+        {requestsError && availability.online && (
+          <Notice>{requestsError}</Notice>
+        )}
+        {rideId ? (
+          <Link className="button" to={"/driver/rides/" + rideId}>
+            <Navigation size={19} />
+            Open current ride
           </Link>
-        ))}
-      </div>
-      <div className="subtle-callout">
-        <Clock3 size={24} />
-        <div>
-          <strong>A safe place to simulate</strong>
-          <p>
-            Use demo vehicle and license details. This student project does not
-            approve real drivers, dispatch real trips. Ride fares and movement
-            are simulated.
-          </p>
+        ) : (
+          <>
+            {!availability.online && (
+              <button
+                className="settings-row driver-location-choice"
+                onClick={() => setEditing(true)}
+              >
+                <div>
+                  <strong>Demo location</strong>
+                  <p>{point.label}</p>
+                </div>
+                <MapPin size={20} />
+              </button>
+            )}
+            {!availability.eligible && (
+              <div className="driver-setup-links">
+                <p>Finish your setup to go online.</p>
+                <Link to="/driver/profile">
+                  Driver details
+                  <ChevronRight size={16} />
+                </Link>
+                <Link to="/driver/vehicles">
+                  Choose a vehicle
+                  <ChevronRight size={16} />
+                </Link>
+                {!profile.emailVerified && (
+                  <Link to="/driver/security">
+                    Verify your email
+                    <ChevronRight size={16} />
+                  </Link>
+                )}
+              </div>
+            )}
+            <button
+              className="button driver-go-button"
+              aria-label={availability.online ? "Go offline" : "Go online"}
+              disabled={
+                busy || (!availability.online && !availability.eligible)
+              }
+              onClick={toggle}
+            >
+              <Power size={20} />
+              {busy ? "Updating…" : availability.online ? "Go offline" : "GO"}
+            </button>
+          </>
+        )}
+        <div className="driver-home-vehicle">
+          <CarFront size={22} />
+          <span>
+            {vehicle
+              ? vehicle.make + " " + vehicle.model + " · " + vehicle.plate
+              : "No active vehicle"}
+          </span>
         </div>
+        <div className="driver-home-links">
+          <Link to="/driver/availability">Availability</Link>
+          <Link to="/driver/history">Trip activity</Link>
+        </div>
+        <p className="driver-home-note">
+          {availability.online
+            ? liveStatus === "live"
+              ? "Live requests connected. "
+              : "Checking for requests. "
+            : ""}
+          Simulator only. No real trips or earnings.
+        </p>
       </div>
-    </>
+      {availability.online && !rideId && (
+        <div className="driver-listening-bar" aria-hidden="true">
+          <span />
+        </div>
+      )}
+      {editing && (
+        <LocationDialog
+          title="Choose demo location"
+          location={point}
+          onClose={() => setEditing(false)}
+          onSave={setPoint}
+        />
+      )}
+    </section>
   );
 }

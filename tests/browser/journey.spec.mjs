@@ -98,6 +98,15 @@ test("passenger and driver complete a ride, reconnect, pay and view history", as
       .getByRole("button", { name: "Get fare estimate", exact: true })
       .click();
     await driverPage.goto("/driver/requests");
+    await driverPage
+      .getByRole("button", { name: "Enable request sound", exact: true })
+      .click();
+    await expect(
+      driverPage.getByRole("button", {
+        name: "Mute request sound",
+        exact: true,
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
     await passengerPage
       .getByRole("button", { name: "Request UberX", exact: true })
       .click();
@@ -174,6 +183,63 @@ test("passenger and driver complete a ride, reconnect, pay and view history", as
     await passengerPage.goto("/passenger/history");
     await expect(
       passengerPage.getByText("Trip completed", { exact: true }),
+    ).toBeVisible();
+    await fits(passengerPage);
+    await passengerPage
+      .getByRole("link", { name: "Notifications", exact: true })
+      .click();
+    await expect(
+      passengerPage.getByRole("heading", {
+        name: "Notifications",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await passengerPage
+      .getByRole("button", { name: "Open account menu", exact: true })
+      .click();
+    await passengerPage
+      .getByRole("menuitem", { name: "Manage account", exact: true })
+      .click();
+    await expect(
+      passengerPage.getByRole("heading", {
+        name: customer.user.name,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await fits(passengerPage);
+    const settingsNav = passengerPage.getByRole("navigation", {
+      name: "Account settings",
+      exact: true,
+    });
+    await settingsNav
+      .getByRole("link", { name: "Personal info", exact: true })
+      .click();
+    await passengerPage.getByRole("button", { name: /^Name / }).click();
+    await passengerPage
+      .getByRole("dialog")
+      .getByLabel("Full name", { exact: true })
+      .fill("Updated UI passenger");
+    await passengerPage
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect(passengerPage.getByRole("dialog")).toBeHidden();
+    await expect(
+      passengerPage.getByRole("button", { name: /^Name Updated UI passenger/ }),
+    ).toBeVisible();
+    await settingsNav
+      .getByRole("link", { name: "Security", exact: true })
+      .click();
+    await expect(
+      passengerPage.getByRole("heading", { name: "Security", exact: true }),
+    ).toBeVisible();
+    await settingsNav
+      .getByRole("link", { name: "Privacy & data", exact: true })
+      .click();
+    await expect(
+      passengerPage.getByRole("heading", {
+        name: "Privacy & data",
+        exact: true,
+      }),
     ).toBeVisible();
     await fits(passengerPage);
     expect(errors).toEqual([]);

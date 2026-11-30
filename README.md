@@ -34,13 +34,13 @@ The frontend follows Uber's public web design, with separate passenger and drive
 - Notifications for ride and payment events, with unread counts and optional email delivery.
 - Docker Compose, Nginx routing, database migrations and optional Prometheus/Grafana monitoring.
 
-The website supports mobile, tablet and desktop layouts. `customer` is the backend role name; the frontend calls the same role `passenger`.
+The website supports mobile, tablet and desktop layouts. Rider home opens directly into booking: a compact search panel, a map, and a ride-selection panel after searching. Activity, notifications and the account menu are in the top bar. Account settings have their own navigation for personal info, security and privacy. `customer` is the backend role name; the frontend calls the same role `passenger`.
 
 ## Tech stack
 
 | Area | Tools |
 | --- | --- |
-| Frontend | React, Vite, React Router, Lucide React, Radix Dialog |
+| Frontend | React, Vite, React Router, Lucide React, Radix Dialog/Dropdown Menu, Howler |
 | Maps | Google Maps JavaScript API, Places API (New), Geocoding API, official Google Maps loader |
 | Backend | Node.js, TypeScript, Fastify |
 | Database | PostgreSQL |
@@ -239,6 +239,10 @@ Passengers have a profile, up to twenty saved places, and preferences shown to t
 Drivers can manage up to three vehicles and select one active vehicle. Going online requires verified email, an international-format phone number, a simulated license with a valid expiry date and an active vehicle. These are simulator checks, not document or identity verification. Phone numbers are unverified.
 
 Redis holds short-lived availability and simulated location records. The online lease lasts ninety seconds and the driver workspace renews it every twenty seconds. An expired lease requires going online again. Closing a tab may leave the last record until expiry; another open tab can continue heartbeats. Assigned drivers cannot edit vehicles or go offline until their trip is released.
+
+Driver home uses a map with an online/offline control and a demo-location picker. While online and available, one shared request feed listens across the driver workspace, including account and vehicle pages. A nearby offer opens a timed card with pickup, destination, passenger count, estimated trip details and the simulated passenger fare. Accept opens the trip; the close button ignores the offer through the existing decline API. Expired offers disappear and cannot be accepted from the card. This follows the [driver request flow](https://www.uber.com/us/en/drive/driver-app/) described by Uber, while keeping this project's twenty-second offer deadline and simulator limits.
+
+The speaker button enables a short original request cue through Howler. Sound starts off, requires a user gesture, and remains enabled while navigating within the current driver workspace. Each offer plays once, rather than on every live update. Muting, ignoring, accepting, expiry or leaving the workspace stops the cue. Reloading resets the sound setting. A browser tab must remain open; this is not an operating-system push notification or an alert when the browser is closed. The audio library loads separately, and no real passenger data or earnings are fabricated for the request card.
 
 ### Rides and matching
 
@@ -441,7 +445,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Playwright uses isolated passenger/driver browser contexts at 1440px and 390px, temporary verified accounts and manual coordinates. Google calls are disabled in these automated browser tests; live Google provider authorization is checked separately. Tests cover booking, editing an address, role redirects, accepting/completing a trip, page reload recovery, receipts, notifications and history. Browser contexts close and fixture data is removed after each run. Run these suites sequentially against the local simulator; repeated runs can hit its normal login rate limit. Test output and browser reports are ignored by Git, and traces/videos are disabled so session credentials are not captured in artifacts.
+Playwright uses isolated passenger/driver browser contexts at 1440px and 390px, temporary verified accounts and manual coordinates. Google calls are disabled in these automated browser tests; live Google provider authorization is checked separately. Tests cover booking, editing an address, role redirects, accepting/completing a trip, page reload recovery, receipts, notifications, history and account edits. Request-card checks exercise offers on another driver page, one audible cue per offer, muting, ignoring, expiry without acceptance and a narrow 320px layout. Browser contexts close and fixture data is removed after each run. Run these suites sequentially against the local simulator; repeated runs can hit its normal login rate limit. Test output and browser reports are ignored by Git, and traces/videos are disabled so session credentials are not captured in artifacts.
 
 | Command | Covers |
 | --- | --- |

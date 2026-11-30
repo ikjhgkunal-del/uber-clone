@@ -1,4 +1,11 @@
-import NotificationBadge from "../common/NotificationBadge";
+import {
+  DriverRequestProvider,
+  DriverSoundToggle,
+} from "../common/DriverRequests";
+import WorkspaceHeader, {
+  AccountNavigation,
+  accountPage,
+} from "./WorkspaceHeader";
 import "../../styles/notifications.css";
 import {
   createContext,
@@ -8,20 +15,8 @@ import {
   useCallback,
   useRef,
 } from "react";
-import { NavLink, Outlet } from "react-router-dom";
-import {
-  LayoutDashboard,
-  Wallet,
-  Bell,
-  Radio,
-  History,
-  UserRound,
-  CarFront,
-  Navigation,
-  ShieldCheck,
-  LogOut,
-  LoaderCircle,
-} from "lucide-react";
+import { Outlet, useLocation } from "react-router-dom";
+import { LoaderCircle } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import {
   getDriverProfile,
@@ -35,20 +30,11 @@ import "../../styles/account.css";
 import "../../styles/driver.css";
 const DriverContext = createContext(null);
 export const useDriver = () => useContext(DriverContext);
-const items = [
-  ["/driver", LayoutDashboard, "Overview"],
-  ["/driver/requests", Radio, "Ride requests"],
-  ["/driver/ride", Navigation, "Current ride"],
-  ["/driver/history", History, "Ride history"],
-  ["/driver/notifications", Bell, "Notifications"],
-  ["/driver/payments", Wallet, "Trip payments"],
-  ["/driver/profile", UserRound, "Driver details"],
-  ["/driver/vehicles", CarFront, "Vehicles"],
-  ["/driver/availability", Navigation, "Availability"],
-  ["/driver/security", ShieldCheck, "Sign-in & security"],
-];
 export default function DriverLayout() {
   const { session, logout } = useAuth();
+  const { pathname } = useLocation();
+  const account = accountPage(pathname);
+  const mapPage = pathname === "/driver" || pathname === "/driver/requests";
   const [profile, setProfile] = useState(null),
     [vehicles, setVehicles] = useState([]),
     [availability, setAvailability] = useState(null),
@@ -148,75 +134,69 @@ export default function DriverLayout() {
     }
   }
   return (
-    <div className="workspace">
-      <aside className="workspace-sidebar">
-        <div className="workspace-identity">
-          <div className="workspace-avatar">
-            <CarFront size={25} />
-          </div>
-          <div>
-            <strong>
-              {profile?.name || session.user.name || "Your account"}
-            </strong>
-            <span>Driver account</span>
-          </div>
-        </div>
-        <nav className="workspace-nav" aria-label="Driver account">
-          {items.map(([to, Icon, label]) => (
-            <NavLink key={to} end={to === "/driver"} to={to}>
-              <Icon size={20} strokeWidth={1.8} />
-              <span>{label}</span>
-              {label === "Notifications" && <NotificationBadge />}
-            </NavLink>
-          ))}
-        </nav>
-        <button
-          className="workspace-signout"
-          onClick={signOut}
-          disabled={leaving}
+    <DriverRequestProvider availability={availability} refreshDriver={refresh}>
+      <div className={"app-workspace" + (account ? " account-workspace" : "")}>
+        <WorkspaceHeader
+          driver
+          name={profile?.name || session.user.name}
+          onSignOut={signOut}
+          leaving={leaving}
         >
-          <LogOut size={18} />
-          {leaving ? "Signing out…" : "Sign out"}
-        </button>
-      </aside>
-      <main className="workspace-content" id="main-content">
-        {loading ? (
-          <div className="section-loading" role="status">
-            <LoaderCircle size={22} className="icon-spin" />
-            Loading your driver account…
-          </div>
-        ) : error ? (
-          <div className="page-intro">
-            <h1>Let’s try that again.</h1>
-            <Notice>{error}</Notice>
-            <button className="button fit-button" onClick={retry}>
-              Retry
-            </button>
-          </div>
-        ) : (
-          <DriverContext.Provider
-            value={{
-              profile,
-              setProfile,
-              vehicles,
-              setVehicles,
-              availability,
-              setAvailability,
-              refresh,
-              presenceError,
-              setPresenceError,
-            }}
+          <DriverSoundToggle />
+        </WorkspaceHeader>
+        <div
+          className={
+            "app-workspace-body" + (account ? " with-account-nav" : "")
+          }
+        >
+          {account && <AccountNavigation driver />}
+          <main
+            className={
+              "app-content" +
+              (mapPage ? " map-page-content" : "") +
+              (account ? " account-page-content" : "")
+            }
+            id="main-content"
           >
-            {presenceError && (
-              <Notice>
-                {presenceError} Online status expires automatically if updates
-                stop.
-              </Notice>
+            {loading ? (
+              <div className="section-loading" role="status">
+                <LoaderCircle size={22} className="icon-spin" />
+                Loading your driver account…
+              </div>
+            ) : error ? (
+              <div className="page-intro">
+                <h1>Let’s try that again.</h1>
+                <Notice>{error}</Notice>
+                <button className="button fit-button" onClick={retry}>
+                  Retry
+                </button>
+              </div>
+            ) : (
+              <DriverContext.Provider
+                value={{
+                  profile,
+                  setProfile,
+                  vehicles,
+                  setVehicles,
+                  availability,
+                  setAvailability,
+                  refresh,
+                  presenceError,
+                  setPresenceError,
+                }}
+              >
+                {presenceError && (
+                  <Notice>
+                    {presenceError} Online status expires automatically if
+                    updates stop.
+                  </Notice>
+                )}
+                <Outlet context={{ profile }} />
+              </DriverContext.Provider>
             )}
-            <Outlet />
-          </DriverContext.Provider>
-        )}
-      </main>
-    </div>
+          </main>
+        </div>
+      </div>
+    </DriverRequestProvider>
   );
 }
