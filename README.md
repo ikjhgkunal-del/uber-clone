@@ -6,6 +6,8 @@ This is my college project, with most of the focus on microservices, communicati
 
 The frontend follows Uber's public web design, with separate passenger and driver workspaces. This is an independent student project and is not affiliated with Uber.
 
+The deployed website is currently down because of AWS costing, but if you want you see how the UI looked without actually running it locally you can check out the [UI Screenshots](#ui-screenshots)
+
 ## Contents
 
 - [What works](#what-works)
